@@ -4,11 +4,20 @@ import { FOOTER_DISCLAIMER, WAITLIST_CONSENT } from "../../src/lib/copy";
 
 test("landing page supports the main waitlist journey and has no serious axe issues at mobile and desktop widths", async ({ page }) => {
   test.setTimeout(90_000);
+  const hydrationErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error" && /hydration|hydrated/i.test(message.text())) hydrationErrors.push(message.text());
+  });
+  page.on("pageerror", (error) => {
+    if (/hydration|hydrated/i.test(error.message)) hydrationErrors.push(error.message);
+  });
+
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");
 
   await expect(page.getByLabel("Emergency information")).toContainText("call 999 / 112");
   await expect(page.getByText(FOOTER_DISCLAIMER)).toBeVisible();
+  expect(hydrationErrors).toEqual([]);
   await page.getByRole("button", { name: "Open navigation menu" }).click();
   await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("link", { name: "How it works" }).click();
   await expect(page).toHaveURL(/#how-it-works$/);
