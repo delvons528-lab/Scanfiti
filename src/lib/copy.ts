@@ -6,6 +6,11 @@ export const WAITLIST_CONSENT =
 
 export const CONSENT_VERSION = "waitlist-2026-12-06-v1";
 
+export const CONTACT_PHONE = {
+  e164: "+254796856089",
+  display: "+254 796 856 089",
+} as const;
+
 export const siteCopy = {
   emergency: "In an emergency, call 999 / 112 or go to the nearest emergency department. Scanfiti is not for emergencies.",
   navigation: {

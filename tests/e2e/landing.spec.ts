@@ -16,6 +16,7 @@ test("landing page supports the main waitlist journey and has no serious axe iss
   await page.goto("/");
 
   await expect(page.getByLabel("Emergency information")).toContainText("call 999 / 112");
+  await expect(page.getByRole("link", { name: "Contact Scanfiti: +254 796 856 089" })).toHaveAttribute("href", "tel:+254796856089");
   await expect(page.getByText(FOOTER_DISCLAIMER)).toBeVisible();
   expect(hydrationErrors).toEqual([]);
   await page.getByRole("button", { name: "Open navigation menu" }).click();
