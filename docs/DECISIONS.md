@@ -14,6 +14,15 @@
 - **Legal pages:** Privacy, Terms and Contact currently render explicit `{{LEGAL}}` placeholders. They must be replaced after review before public launch.
 - **Structured data:** JSON-LD uses `Organization` and `FAQPage` only; no medical schema or outcome claims are published.
 
+## Phase 1 monorepo migration
+
+- **App location:** the existing Next.js App Router site now lives at `apps/web`; its route tree, waitlist handlers, public assets and existing test files moved with it. The root package scripts delegate to that workspace app.
+- **Shared packages:** `packages/shared` owns the patient profile types and journey stage transition functions. `packages/triage-engine` owns Zod validation for the structured symptom interview.
+- **Database package:** `packages/database` owns the Prisma schema, generated client location and seed. The root `prisma.config.ts` points at that schema and loads local environment values from `apps/web/.env`. The existing waitlist table remains in the schema.
+- **Workspace compilation:** the web app declares the shared packages as workspace dependencies and lists them in `transpilePackages` for consistent Next.js builds.
+- **Triage behavior:** because the referenced `AGENT_BRIEF.md` was not present, the seeded `0.1` rule set is inactive and empty. The engine fails closed with `NO_SAFE_SUGGESTION` until clinically reviewed rules are supplied.
+- **Pricing:** `apps/web/src/lib/pricing.ts` is the landing page’s single pricing configuration. Unknown prices remain `null` and render as “Price to be confirmed”; no unconfirmed amount is shown.
+
 ## Waitlist consent
 
 The API stores the consent copy version and server timestamp. The form collects contact details only and does not request symptoms or medical history.

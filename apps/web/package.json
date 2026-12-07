@@ -1,0 +1,32 @@
+{
+  "name": "@scanfiti/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^5.1.2",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "@scanfiti/database": "workspace:*",
+    "@scanfiti/shared": "workspace:*",
+    "@scanfiti/triage-engine": "workspace:*",
+    "dotenv": "^18.0.10",
+    "lucide-react": "^0.468.0",
+    "next": "^16.5.0",
+    "pg": "^8.16.3",
+    "pino": "^10.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.62.0",
+    "zod": "^4.1.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5"
+  }
+}

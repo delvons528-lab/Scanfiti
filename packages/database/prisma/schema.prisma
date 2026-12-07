@@ -1,0 +1,500 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum WaitlistRole {
+  PATIENT
+  RADIOGRAPHER_RADIOLOGIST
+  DIAGNOSTIC_CENTER
+  OTHER
+}
+
+enum PatientSex {
+  FEMALE
+  MALE
+  INTERSEX
+  UNDISCLOSED
+}
+
+enum PreferredLanguage {
+  EN
+  SW
+}
+
+enum DependantRelationship {
+  CHILD
+  PARENT
+  OTHER
+}
+
+enum JourneyStage {
+  IDENTIFIED
+  COMPLAINT_CAPTURED
+  SAFETY_SCREENED
+  TRIAGED
+  CONSULT_BOOKED
+  CONSULT_COMPLETED
+  IMAGING_REQUEST_ISSUED
+  PREP_SENT
+  SCAN_ATTENDED
+  REPORT_RECEIVED
+  FOLLOW_UP_DONE
+  EMERGENCY_REDIRECTED
+  NO_SAFE_SUGGESTION
+  CANCELLED
+}
+
+enum ConsultationProductCode {
+  TRIAGE_FREE
+  QUICK_REVIEW
+  VIDEO_15
+  VIDEO_30
+  SECOND_OPINION
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  VOID
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REFUNDED
+  PARTIALLY_REFUNDED
+  FAILED
+}
+
+enum RefundRequestStatus {
+  REQUESTED
+  APPROVED
+  DENIED
+  PROCESSED
+}
+
+enum ImagingRequestStatus {
+  DRAFT
+  SIGNED
+  VOID
+}
+
+enum Modality {
+  XRAY
+  ULTRASOUND
+  CT
+  MRI
+}
+
+enum MessageSenderType {
+  PATIENT
+  CARE_TEAM
+}
+
+enum AttachmentScanStatus {
+  PENDING
+  CLEAN
+  REJECTED
+  FAILED
+}
+
+enum FeedbackContext {
+  CONSULT
+  SCAN
+}
+
+enum NotificationChannel {
+  SMS
+  EMAIL
+  WHATSAPP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum DataRequestType {
+  EXPORT
+  DELETE
+}
+
+enum DataRequestStatus {
+  REQUESTED
+  IN_REVIEW
+  APPROVED
+  DENIED
+  COMPLETED
+}
+
+model WaitlistEntry {
+  id             String      @id @default(uuid()) @db.Uuid
+  name           String      @db.VarChar(120)
+  email          String      @unique @db.VarChar(254)
+  phone          String?     @db.VarChar(16)
+  role           WaitlistRole
+  city           String?     @db.VarChar(100)
+  consentVersion String      @db.VarChar(32)
+  consentAt      DateTime    @db.Timestamptz(3)
+  source         String?     @db.VarChar(100)
+  utmSource      String?     @db.VarChar(100)
+  utmMedium      String?     @db.VarChar(100)
+  utmCampaign    String?     @db.VarChar(100)
+  utmTerm        String?     @db.VarChar(100)
+  utmContent     String?     @db.VarChar(100)
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("waitlist_entries")
+}
+
+model PatientProfile {
+  id                     String             @id @default(uuid()) @db.Uuid
+  fullName               String             @db.VarChar(160)
+  dateOfBirth            DateTime           @db.Date
+  sex                    PatientSex
+  nationalIdCiphertext   Bytes?
+  preferredLanguage      PreferredLanguage  @default(EN)
+  county                 String?            @db.VarChar(100)
+  city                   String?            @db.VarChar(100)
+  phone                  String?            @db.VarChar(16)
+  phoneVerifiedAt        DateTime?          @db.Timestamptz(3)
+  email                  String?            @db.VarChar(254)
+  deletedAt              DateTime?          @db.Timestamptz(3)
+  createdAt              DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime           @updatedAt @db.Timestamptz(3)
+  cases                  Case[]
+  dependantsAsGuardian   Dependant[]        @relation("DependantGuardian")
+  guardianRelationships Dependant[]        @relation("DependantProfile")
+  consents               ConsentRecord[]
+  feedback               Feedback[]
+  dataRequests           DataRequest[]
+
+  @@index([phone])
+  @@map("patient_profiles")
+}
+
+model Dependant {
+  id                    String               @id @default(uuid()) @db.Uuid
+  guardianProfileId     String               @db.Uuid
+  dependantProfileId    String               @db.Uuid
+  relationship          DependantRelationship
+  guardianConsentAt     DateTime?            @db.Timestamptz(3)
+  createdAt             DateTime             @default(now()) @db.Timestamptz(3)
+  guardian              PatientProfile       @relation("DependantGuardian", fields: [guardianProfileId], references: [id])
+  dependant             PatientProfile       @relation("DependantProfile", fields: [dependantProfileId], references: [id])
+
+  @@unique([guardianProfileId, dependantProfileId])
+  @@index([dependantProfileId])
+  @@map("dependants")
+}
+
+model Case {
+  id                       String        @id @default(uuid()) @db.Uuid
+  patientProfileId         String        @db.Uuid
+  journeyStage             JourneyStage  @default(IDENTIFIED)
+  structuredAssessment     Json?
+  clinicalFreeTextCiphertext Bytes?
+  deletedAt                DateTime?     @db.Timestamptz(3)
+  createdAt                DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime      @updatedAt @db.Timestamptz(3)
+  patientProfile           PatientProfile @relation(fields: [patientProfileId], references: [id])
+  messages                 Message[]
+  attachments              Attachment[]
+  invoices                 Invoice[]
+  imagingRequests          ImagingRequest[]
+  checkIns                 CheckIn[]
+  feedback                 Feedback[]
+
+  @@index([patientProfileId, createdAt])
+  @@index([journeyStage])
+  @@map("cases")
+}
+
+model ConsultationProduct {
+  id                String                 @id @default(uuid()) @db.Uuid
+  code              ConsultationProductCode @unique
+  name              String                 @db.VarChar(120)
+  description       String                 @db.VarChar(500)
+  durationMinutes   Int?
+  priceMinor        Int?
+  currency          String                 @default("KES") @db.VarChar(3)
+  active            Boolean                @default(true)
+  platformFeeBps    Int?
+  clinicianShareBps Int?
+  createdAt         DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime               @updatedAt @db.Timestamptz(3)
+  invoices          Invoice[]
+
+  @@map("consultation_products")
+}
+
+model InvoiceSequence {
+  year      Int      @id
+  nextValue Int      @default(1)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("invoice_sequences")
+}
+
+model Invoice {
+  id                      String              @id @default(uuid()) @db.Uuid
+  invoiceNumber           String              @unique @db.VarChar(32)
+  year                    Int
+  sequence                Int
+  patientProfileId        String              @db.Uuid
+  caseId                  String?             @db.Uuid
+  consultationProductId   String              @db.Uuid
+  amountMinor             Int
+  currency                String              @default("KES") @db.VarChar(3)
+  status                  InvoiceStatus       @default(DRAFT)
+  paymentStatus           PaymentStatus       @default(PENDING)
+  pdfObjectKey            String?             @db.VarChar(500)
+  issuedAt                DateTime?           @db.Timestamptz(3)
+  createdAt               DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime            @updatedAt @db.Timestamptz(3)
+  consultationProduct     ConsultationProduct @relation(fields: [consultationProductId], references: [id])
+  case                    Case?               @relation(fields: [caseId], references: [id])
+  refundRequests          RefundRequest[]
+  couponRedemptions       CouponRedemption[]
+
+  @@unique([year, sequence])
+  @@index([patientProfileId, createdAt])
+  @@map("invoices")
+}
+
+model RefundPolicy {
+  id                       String   @id @default(uuid()) @db.Uuid
+  name                     String   @db.VarChar(120)
+  cancellationWindowHours  Int?
+  clinicianCancellationFullRefund Boolean @default(true)
+  clinicianNoShowFullRefund        Boolean @default(true)
+  noRefundAfterConsultStarts       Boolean @default(true)
+  active                   Boolean  @default(true)
+  createdAt                DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("refund_policies")
+}
+
+model RefundRequest {
+  id              String              @id @default(uuid()) @db.Uuid
+  invoiceId       String              @db.Uuid
+  status          RefundRequestStatus @default(REQUESTED)
+  reasonCiphertext Bytes?
+  requestedAt    DateTime            @default(now()) @db.Timestamptz(3)
+  reviewedBy     String?             @db.Uuid
+  reviewedAt     DateTime?           @db.Timestamptz(3)
+  processedAt    DateTime?           @db.Timestamptz(3)
+  invoice        Invoice             @relation(fields: [invoiceId], references: [id])
+
+  @@index([status, requestedAt])
+  @@map("refund_requests")
+}
+
+model Coupon {
+  id                 String                   @id @default(uuid()) @db.Uuid
+  code               String                   @unique @db.VarChar(64)
+  percentOff         Int?
+  amountOffMinor     Int?
+  currency           String                   @default("KES") @db.VarChar(3)
+  validFrom          DateTime                 @db.Timestamptz(3)
+  validTo            DateTime                 @db.Timestamptz(3)
+  maxRedemptions     Int?
+  perUserLimit       Int?
+  applicableProducts ConsultationProductCode[]
+  active             Boolean                  @default(true)
+  createdAt          DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime                 @updatedAt @db.Timestamptz(3)
+  redemptions        CouponRedemption[]
+
+  @@index([validFrom, validTo, active])
+  @@map("coupons")
+}
+
+model CouponRedemption {
+  id          String   @id @default(uuid()) @db.Uuid
+  couponId    String   @db.Uuid
+  invoiceId   String   @db.Uuid
+  userId      String   @db.Uuid
+  redeemedAt  DateTime @default(now()) @db.Timestamptz(3)
+  coupon      Coupon   @relation(fields: [couponId], references: [id])
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id])
+
+  @@unique([couponId, invoiceId])
+  @@index([couponId, userId])
+  @@map("coupon_redemptions")
+}
+
+model Message {
+  id             String           @id @default(uuid()) @db.Uuid
+  caseId         String           @db.Uuid
+  senderType     MessageSenderType
+  senderId       String           @db.Uuid
+  bodyCiphertext Bytes
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  deletedAt      DateTime?        @db.Timestamptz(3)
+  case           Case             @relation(fields: [caseId], references: [id])
+  attachments    Attachment[]
+
+  @@index([caseId, createdAt])
+  @@map("messages")
+}
+
+model Attachment {
+  id                String               @id @default(uuid()) @db.Uuid
+  caseId            String               @db.Uuid
+  messageId         String?              @db.Uuid
+  uploadedBy        String?              @db.Uuid
+  objectKey         String               @unique @db.VarChar(500)
+  originalName      String               @db.VarChar(255)
+  mimeType          String               @db.VarChar(100)
+  byteSize          Int
+  scanStatus        AttachmentScanStatus @default(PENDING)
+  scannedAt         DateTime?            @db.Timestamptz(3)
+  createdAt         DateTime             @default(now()) @db.Timestamptz(3)
+  deletedAt         DateTime?            @db.Timestamptz(3)
+  case              Case                 @relation(fields: [caseId], references: [id])
+  message           Message?             @relation(fields: [messageId], references: [id])
+
+  @@index([caseId, createdAt])
+  @@map("attachments")
+}
+
+model ImagingRequest {
+  id                      String               @id @default(uuid()) @db.Uuid
+  caseId                  String               @db.Uuid
+  status                  ImagingRequestStatus @default(DRAFT)
+  signedBy                String?              @db.Uuid
+  clinicianLicenseNumber  String?              @db.VarChar(100)
+  signedAt                DateTime?            @db.Timestamptz(3)
+  verificationToken       String               @unique @db.VarChar(128)
+  recommendedModality     Modality?
+  protocol                String?              @db.VarChar(500)
+  contrastRequired        Boolean?
+  safetyFlags             Json?
+  prepSummaryCiphertext   Bytes?
+  issueDate               DateTime?            @db.Date
+  validUntil              DateTime?            @db.Date
+  createdAt               DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime             @updatedAt @db.Timestamptz(3)
+  case                    Case                 @relation(fields: [caseId], references: [id])
+
+  @@index([caseId, createdAt])
+  @@map("imaging_requests")
+}
+
+model CheckIn {
+  id        String    @id @default(uuid()) @db.Uuid
+  caseId    String    @db.Uuid
+  code      String    @unique @db.VarChar(16)
+  usedAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  case      Case      @relation(fields: [caseId], references: [id])
+
+  @@index([caseId])
+  @@map("check_ins")
+}
+
+model Feedback {
+  id                 String          @id @default(uuid()) @db.Uuid
+  patientProfileId   String          @db.Uuid
+  caseId             String          @db.Uuid
+  context            FeedbackContext
+  rating             Int
+  commentCiphertext  Bytes?
+  moderatedAt        DateTime?       @db.Timestamptz(3)
+  createdAt          DateTime        @default(now()) @db.Timestamptz(3)
+  patientProfile     PatientProfile  @relation(fields: [patientProfileId], references: [id])
+  case               Case            @relation(fields: [caseId], references: [id])
+
+  @@index([caseId, context])
+  @@map("feedback")
+}
+
+model NotificationLog {
+  id                String              @id @default(uuid()) @db.Uuid
+  eventType         String              @db.VarChar(100)
+  channel           NotificationChannel
+  status            NotificationStatus @default(PENDING)
+  providerMessageId String?             @db.VarChar(255)
+  scheduledAt       DateTime?           @db.Timestamptz(3)
+  sentAt            DateTime?           @db.Timestamptz(3)
+  createdAt         DateTime            @default(now()) @db.Timestamptz(3)
+
+  @@index([status, scheduledAt])
+  @@map("notification_logs")
+}
+
+model DataRequest {
+  id                String           @id @default(uuid()) @db.Uuid
+  patientProfileId  String           @db.Uuid
+  type              DataRequestType
+  status            DataRequestStatus @default(REQUESTED)
+  reviewedBy        String?          @db.Uuid
+  reviewedAt        DateTime?        @db.Timestamptz(3)
+  completedAt       DateTime?        @db.Timestamptz(3)
+  createdAt         DateTime         @default(now()) @db.Timestamptz(3)
+  patientProfile    PatientProfile  @relation(fields: [patientProfileId], references: [id])
+
+  @@index([status, createdAt])
+  @@map("data_requests")
+}
+
+model ConsentRecord {
+  id               String         @id @default(uuid()) @db.Uuid
+  patientProfileId String         @db.Uuid
+  consentType      String         @db.VarChar(80)
+  policyVersion    String         @db.VarChar(80)
+  grantedAt        DateTime       @default(now()) @db.Timestamptz(3)
+  withdrawnAt      DateTime?      @db.Timestamptz(3)
+  patientProfile   PatientProfile @relation(fields: [patientProfileId], references: [id])
+
+  @@index([patientProfileId, grantedAt])
+  @@map("consent_records")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorId     String?  @db.Uuid
+  action      String   @db.VarChar(100)
+  entityType  String   @db.VarChar(100)
+  entityId    String   @db.Uuid
+  occurredAt  DateTime @default(now()) @db.Timestamptz(3)
+  metadata    Json?
+
+  @@index([entityType, entityId, occurredAt])
+  @@index([actorId, occurredAt])
+  @@map("audit_logs")
+}
+
+model TriageRuleSet {
+  id        String   @id @default(uuid()) @db.Uuid
+  version   String   @unique @db.VarChar(32)
+  rules     Json
+  active    Boolean  @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("triage_rule_sets")
+}
+
+model AssessmentRecord {
+  id              String   @id @default(uuid()) @db.Uuid
+  guestTokenHash  String   @unique @db.Char(64)
+  ruleVersionId   String   @db.VarChar(32)
+  ciphertext      Bytes
+  iv              Bytes
+  authTag          Bytes
+  consentVersion  String   @db.VarChar(80)
+  consentAt       DateTime @db.Timestamptz(3)
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("assessment_records")
+}
