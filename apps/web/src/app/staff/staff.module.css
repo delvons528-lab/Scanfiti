@@ -1,0 +1,59 @@
+.staffPage { min-height: 75vh; max-width: 1120px; margin: 0 auto; padding: 36px 24px 72px; color: var(--ink); }
+.staffHeader { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin-bottom: 28px; }
+.staffHeader h1 { margin: 4px 0 0; font-family: var(--font-display), Georgia, serif; font-size: clamp(32px, 6vw, 48px); font-weight: 550; letter-spacing: -.04em; }
+.kicker { margin: 0; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.staffRole { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); font-size: 11px; font-weight: 750; }
+.staffNav { display: flex; align-items: center; gap: 10px; }
+.staffNav > a { color: var(--ink); font-size: 11px; font-weight: 750; }
+.filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; align-items: end; gap: 12px; padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--white); }
+.filters label { display: grid; gap: 6px; color: var(--ink); font-size: 11px; font-weight: 750; }
+.filters select { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--paper); font: inherit; font-size: 12px; }
+.filters button { min-height: 44px; padding: 9px 16px; border: 1px solid var(--ink); border-radius: 999px; color: var(--paper); background: var(--ink); font-size: 12px; font-weight: 750; cursor: pointer; }
+.queue { margin-top: 26px; }
+.queueCount { color: var(--muted); font-size: 12px; font-weight: 650; }
+.caseList { display: grid; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+.caseCard { border: 1px solid var(--line); border-radius: 17px; background: var(--white); transition: border-color .18s ease, transform .18s ease; }
+.caseCard:hover { transform: translateY(-2px); border-color: var(--ink); }
+.caseLink { display: block; min-height: 44px; padding: 17px 19px; color: inherit; text-decoration: none; }
+.caseTopline { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.caseTopline strong { font-size: 14px; }
+.caseTopline span { padding: 5px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 10px; font-weight: 800; }
+.caseTopline span[data-urgency="EMERGENCY"] { border-color: var(--accent); }
+.caseLink > p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.caseLink > .caseMeta { color: var(--ink-soft); font-size: 10px; text-transform: capitalize; }
+.emptyState { padding: 32px; border: 1px dashed var(--line); border-radius: 18px; color: var(--muted); background: var(--white); text-align: center; }
+.casePage { max-width: 1120px; min-height: 75vh; margin: 0 auto; padding: 32px 24px 72px; color: var(--ink); }
+.backLink { color: var(--ink); font-size: 12px; font-weight: 700; }
+.caseHeader { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin: 22px 0; }
+.caseHeader h1 { margin: 5px 0 0; font-family: var(--font-display), Georgia, serif; font-size: clamp(30px, 5vw, 44px); letter-spacing: -.04em; }
+.caseBadges { display: flex; flex-wrap: wrap; gap: 7px; }
+.caseBadges span { padding: 7px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 10px; font-weight: 800; }
+.detailPanel { margin-top: 14px; padding: 21px; border: 1px solid var(--line); border-radius: 17px; background: var(--white); }
+.detailPanel h2 { margin: 0 0 14px; font-size: 17px; }
+.detailPanel > p { color: var(--ink-soft); font-size: 12px; line-height: 1.65; }
+.detailGrid, .snapshotGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.detailGrid div, .snapshotGrid div { display: grid; gap: 5px; }
+.detailGrid dt, .snapshotGrid dt { color: var(--muted); font-size: 10px; font-weight: 750; text-transform: uppercase; }
+.detailGrid dd, .snapshotGrid dd { margin: 0; overflow-wrap: anywhere; font-size: 12px; }
+.caseColumns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.snapshotContent { display: grid; grid-template-columns: 170px 1fr; align-items: center; gap: 18px; }
+.flagList { display: grid; gap: 8px; padding: 0; list-style: none; }
+.flagList li { display: grid; gap: 4px; padding: 10px; border-left: 3px solid var(--accent); background: var(--paper); }
+.flagList strong { font-size: 11px; }
+.flagList span { color: var(--muted); font-size: 11px; line-height: 1.5; }
+.traceList { display: grid; gap: 8px; }
+.traceList article { padding: 11px; border: 1px solid var(--line); border-radius: 11px; }
+.traceList article > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.traceList strong { font-size: 11px; }
+.traceList span, .traceList p, .mutedText { color: var(--muted); font-size: 10px; }
+.traceList p { margin: 7px 0 0; line-height: 1.5; }
+.attachmentList { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.attachmentList > li { display: grid; gap: 11px; padding: 13px; border: 1px solid var(--line); border-radius: 12px; }
+.attachmentList > li > div { display: grid; gap: 5px; }
+.attachmentList > li strong { font-size: 12px; }
+.attachmentList > li span, .attachmentList > li p { margin: 0; color: var(--muted); font-size: 10px; }
+@media (max-width: 760px) { .detailGrid, .snapshotGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .snapshotContent { grid-template-columns: 1fr; } .caseColumns { grid-template-columns: 1fr; } .caseHeader { align-items: start; flex-direction: column; } }
+@media (max-width: 520px) { .casePage { padding: 25px 15px 56px; } .detailPanel { padding: 15px; } }
+@media (max-width: 850px) { .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filters button { width: 100%; } }
+@media (max-width: 520px) { .staffPage { padding: 28px 15px 56px; } .filters { grid-template-columns: 1fr; padding: 14px; } .staffHeader { align-items: start; flex-direction: column; } }
+@media (prefers-reduced-motion: reduce) { .caseCard { transition: none; } .caseCard:hover { transform: none; } }

@@ -49,6 +49,12 @@ enum JourneyStage {
   CANCELLED
 }
 
+enum CaseUrgency {
+  EMERGENCY
+  REVIEW
+  ROUTINE
+}
+
 enum ConsultationProductCode {
   TRIAGE_FREE
   QUICK_REVIEW
@@ -196,15 +202,20 @@ model Dependant {
 }
 
 model Case {
-  id                       String        @id @default(uuid()) @db.Uuid
-  patientProfileId         String        @db.Uuid
-  journeyStage             JourneyStage  @default(IDENTIFIED)
+  id                       String         @id @default(uuid()) @db.Uuid
+  patientProfileId         String?        @db.Uuid
+  assessmentRecordId       String?        @unique @db.Uuid
+  journeyStage             JourneyStage   @default(IDENTIFIED)
+  urgency                  CaseUrgency    @default(REVIEW)
+  modalities               Modality[]     @default([])
+  hasSafetyFlags           Boolean        @default(false)
   structuredAssessment     Json?
   clinicalFreeTextCiphertext Bytes?
-  deletedAt                DateTime?     @db.Timestamptz(3)
-  createdAt                DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt                DateTime      @updatedAt @db.Timestamptz(3)
-  patientProfile           PatientProfile @relation(fields: [patientProfileId], references: [id])
+  deletedAt                DateTime?      @db.Timestamptz(3)
+  createdAt                DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime       @updatedAt @db.Timestamptz(3)
+  patientProfile           PatientProfile? @relation(fields: [patientProfileId], references: [id])
+  assessmentRecord         AssessmentRecord? @relation(fields: [assessmentRecordId], references: [id])
   messages                 Message[]
   attachments              Attachment[]
   invoices                 Invoice[]
@@ -213,7 +224,10 @@ model Case {
   feedback                 Feedback[]
 
   @@index([patientProfileId, createdAt])
-  @@index([journeyStage])
+  @@index([journeyStage, createdAt])
+  @@index([urgency, createdAt])
+  @@index([hasSafetyFlags, createdAt])
+  @@index([modalities], type: Gin)
   @@map("cases")
 }
 
@@ -356,6 +370,7 @@ model Attachment {
   originalName      String               @db.VarChar(255)
   mimeType          String               @db.VarChar(100)
   byteSize          Int
+  objectETag        String?              @db.VarChar(128)
   scanStatus        AttachmentScanStatus @default(PENDING)
   scannedAt         DateTime?            @db.Timestamptz(3)
   createdAt         DateTime             @default(now()) @db.Timestamptz(3)
@@ -371,13 +386,18 @@ model ImagingRequest {
   id                      String               @id @default(uuid()) @db.Uuid
   caseId                  String               @db.Uuid
   status                  ImagingRequestStatus @default(DRAFT)
+  draftedBy               String?              @db.Uuid
   signedBy                String?              @db.Uuid
+  clinicianName           String?              @db.VarChar(160)
   clinicianLicenseNumber  String?              @db.VarChar(100)
   signedAt                DateTime?            @db.Timestamptz(3)
+  contentSignature        String?              @db.VarChar(128)
   verificationToken       String               @unique @db.VarChar(128)
   recommendedModality     Modality?
   protocol                String?              @db.VarChar(500)
   contrastRequired        Boolean?
+  urgency                 CaseUrgency          @default(REVIEW)
+  referralRequired        Boolean              @default(false)
   safetyFlags             Json?
   prepSummaryCiphertext   Bytes?
   issueDate               DateTime?            @db.Date
@@ -475,12 +495,16 @@ model AuditLog {
 }
 
 model TriageRuleSet {
-  id        String   @id @default(uuid()) @db.Uuid
-  version   String   @unique @db.VarChar(32)
-  rules     Json
-  active    Boolean  @default(false)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  id          String    @id @default(uuid()) @db.Uuid
+  version     String    @unique @db.VarChar(32)
+  rules       Json
+  active      Boolean   @default(false)
+  authorId    String?   @db.Uuid
+  approvedBy  String?   @db.Uuid
+  approvedAt  DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
 
+  @@index([active, createdAt])
   @@map("triage_rule_sets")
 }
 
@@ -495,6 +519,7 @@ model AssessmentRecord {
   consentVersion  String   @db.VarChar(80)
   consentAt       DateTime @db.Timestamptz(3)
   createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  case            Case?
 
   @@index([createdAt])
   @@index([ownerAuthId])

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { AssessmentResult } from "@scanfiti/triage-engine";
 
 export interface AssessmentRecordWrite {
   ownerAuthId: string | null;
@@ -15,20 +16,30 @@ export interface AssessmentRecord extends AssessmentRecordWrite {
   id: string;
 }
 
+export interface AssessmentCaseSummary {
+  journeyStage: "TRIAGED" | "EMERGENCY_REDIRECTED" | "NO_SAFE_SUGGESTION";
+  urgency: "EMERGENCY" | "REVIEW" | "ROUTINE";
+  modalities: AssessmentResult["options"][number]["modality"][];
+  hasSafetyFlags: boolean;
+}
+
 export interface AssessmentRepository {
-  save(record: AssessmentRecordWrite): Promise<AssessmentRecord>;
+  save(record: AssessmentRecordWrite, caseSummary: AssessmentCaseSummary): Promise<AssessmentRecord>;
   findByGuestTokenHash(guestTokenHash: string): Promise<AssessmentRecord | null>;
   findById(id: string): Promise<AssessmentRecord | null>;
+  recordView(id: string, actorId: string | null): Promise<boolean>;
 }
 
 export class MemoryAssessmentRepository implements AssessmentRepository {
   readonly records = new Map<string, AssessmentRecord>();
+  readonly cases = new Map<string, AssessmentCaseSummary & { id: string; assessmentRecordId: string }>();
   private readonly guestTokenIndex = new Map<string, string>();
 
-  async save(record: AssessmentRecordWrite): Promise<AssessmentRecord> {
+  async save(record: AssessmentRecordWrite, caseSummary: AssessmentCaseSummary): Promise<AssessmentRecord> {
     const saved = { ...record, id: randomUUID() };
     this.records.set(saved.id, saved);
     this.guestTokenIndex.set(saved.guestTokenHash, saved.id);
+    this.cases.set(saved.id, { ...caseSummary, id: randomUUID(), assessmentRecordId: saved.id });
     return saved;
   }
 
@@ -39,5 +50,9 @@ export class MemoryAssessmentRepository implements AssessmentRepository {
 
   async findById(id: string): Promise<AssessmentRecord | null> {
     return this.records.get(id) ?? null;
+  }
+
+  async recordView(): Promise<boolean> {
+    return false;
   }
 }

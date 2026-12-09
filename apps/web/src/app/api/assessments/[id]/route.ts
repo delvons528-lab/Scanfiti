@@ -27,9 +27,9 @@ export async function GET(
   }
 
   try {
-    const result = await getCompletedAssessment(id, ownerAuthId);
-    if (!result) return noStoreJson({ message: "Saved result not found." }, { status: 404 });
-    return noStoreJson({ result });
+    const assessment = await getCompletedAssessment(id, ownerAuthId);
+    if (!assessment) return noStoreJson({ message: "Saved result not found." }, { status: 404 });
+    return noStoreJson(assessment);
   } catch {
     logger.error({ event: "assessment_retrieval_failed" }, "Saved result could not be retrieved.");
     return noStoreJson({ message: "Saved result is temporarily unavailable." }, { status: 503 });
