@@ -11,7 +11,7 @@ type LoadState =
   | { status: "loading" }
   | { status: "missing" }
   | { status: "error" }
-  | { status: "ready"; result: AssessmentResult };
+  | { status: "ready"; result: AssessmentResult; hasSignedRecommendation: boolean };
 
 const outcomeValues: readonly Outcome[] = ["SUGGESTION", "CLINICIAN_REVIEW", "NO_SAFE_SUGGESTION", "EMERGENCY"];
 
@@ -46,7 +46,7 @@ export function SavedAssessmentResult({ accessId }: { accessId: string }) {
         if (!response.ok) return { status: "error" } as const;
         const payload: unknown = await response.json();
         if (!isRecord(payload) || !isAssessmentResult(payload.result)) return { status: "error" } as const;
-        return { status: "ready", result: payload.result } as const;
+        return { status: "ready", result: payload.result, hasSignedRecommendation: payload.hasSignedRecommendation === true } as const;
       })
       .then((nextState) => {
         if (!controller.signal.aborted) setState(nextState);
@@ -148,6 +148,7 @@ export function SavedAssessmentResult({ accessId }: { accessId: string }) {
         {emergency ? <p>Seek emergency care now. Do not delay to arrange a scan.</p> : <p>A clinician confirms whether imaging is appropriate and which scan, if any, is needed.</p>}
         <div className={styles.actionLinks}>
           <button type="button" className={styles.actionLink} onClick={() => downloadAssessmentPdf(result, accessId)}><Download size={17} aria-hidden="true" />Download summary</button>
+          {state.hasSignedRecommendation && <a className={styles.actionLink} href={`/api/assessments/${encodeURIComponent(accessId)}/recommendation.pdf`} referrerPolicy="no-referrer">Download signed imaging recommendation</a>}
           <Link href="/" className={styles.actionLink}>Back to home</Link>
         </div>
       </section>
