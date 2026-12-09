@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Suspense } from "react";
 import styles from "./assessment.module.css";
+import { AssessmentDraftBanner } from "./AssessmentDraftBanner";
 
 const AssessmentWizard = dynamic(() => import("./AssessmentWizard"), {
   loading: () => <p className={styles.loading} role="status">Loading the assessment…</p>,
@@ -16,7 +17,7 @@ export function AssessmentEntryClient({ footerDisclaimer, previewMode = false }:
         <Link href="/" className={styles.wordmark} aria-label="Scanfiti home">Scanfiti</Link>
         <Link href="/" className={styles.homeLink}>Back to Scanfiti</Link>
       </header>
-      {previewMode && <div className={styles.previewNotice} role="note">Development preview: scan pathways are provisional and have not completed clinical review.</div>}
+      <AssessmentDraftBanner visible={previewMode} />
       <div className={styles.emergencyBar} role="note">
         For urgent symptoms, call 999 / 112 or go to the nearest emergency department.
       </div>

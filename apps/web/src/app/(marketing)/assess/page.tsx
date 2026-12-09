@@ -3,6 +3,7 @@ import Link from "next/link";
 import { FOOTER_DISCLAIMER, siteCopy } from "@/lib/copy";
 import { isAssessmentPublic } from "@/lib/assessment/config";
 import { AssessmentEntryClient } from "@/components/assessment/AssessmentEntryClient";
+import { AssessmentDraftBanner } from "@/components/assessment/AssessmentDraftBanner";
 import styles from "@/components/assessment/assessment.module.css";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ export default function AssessmentPage() {
           <Link href="/" className={styles.wordmark} aria-label="Scanfiti home">Scanfiti</Link>
           <Link href="/#waitlist" className="button button-dark">{siteCopy.navigation.waitlist}</Link>
         </header>
+        <AssessmentDraftBanner visible={process.env.NODE_ENV !== "production"} />
         <section className={styles.comingSoon} aria-labelledby="assessment-title">
           <p className="eyebrow eyebrow-dark"><span className="eyebrow-line" />A clearer first step</p>
           <h1 id="assessment-title">The assessment pathways are ready for clinical review.</h1>
@@ -32,5 +34,5 @@ export default function AssessmentPage() {
     );
   }
 
-  return <AssessmentEntryClient footerDisclaimer={FOOTER_DISCLAIMER} previewMode={process.env.NODE_ENV === "development"} />;
+  return <AssessmentEntryClient footerDisclaimer={FOOTER_DISCLAIMER} previewMode={process.env.NODE_ENV !== "production"} />;
 }

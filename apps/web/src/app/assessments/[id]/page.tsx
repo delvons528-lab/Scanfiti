@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { SavedAssessmentResult } from "@/components/assessment/SavedAssessmentResult";
+import { AssessmentDraftBanner } from "@/components/assessment/AssessmentDraftBanner";
 import { EmergencyStrip } from "@/components/marketing/EmergencyStrip";
 import { Footer } from "@/components/marketing/Footer";
 import { Header } from "@/components/marketing/Header";
@@ -19,6 +20,7 @@ export default async function SavedAssessmentPage({ params }: PageProps<"/assess
     <>
       <EmergencyStrip />
       <Header />
+      <AssessmentDraftBanner visible={process.env.NODE_ENV !== "production"} />
       <main className={styles.page} id="main-content">
         <div className={styles.main}>
           <SavedAssessmentResult accessId={id} />
