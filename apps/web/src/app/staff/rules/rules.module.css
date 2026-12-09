@@ -1,0 +1,27 @@
+.page { max-width: 1050px; min-height: 75vh; margin: 0 auto; padding: 36px 24px 72px; color: var(--ink); }
+.page h1 { margin: 4px 0 10px; font-family: var(--font-display), Georgia, serif; font-size: clamp(32px, 6vw, 48px); letter-spacing: -.04em; }
+.kicker { margin: 0; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.intro { max-width: 760px; color: var(--muted); font-size: 14px; line-height: 1.7; }
+.panel, .ruleCard { margin-top: 22px; padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--white); }
+.panel h2, .list h2 { margin: 0 0 14px; font-size: 18px; }
+.form { display: grid; gap: 16px; }
+.form > label { display: grid; gap: 7px; font-size: 12px; font-weight: 750; }
+.form input:not([type="checkbox"]), .form textarea { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--paper); font: inherit; }
+.form fieldset { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.form legend { padding: 0 5px; font-size: 12px; font-weight: 750; }
+.ruleChoice { display: flex; align-items: start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.ruleChoice:last-child { border-bottom: 0; }
+.ruleChoice input { margin-top: 3px; accent-color: var(--ink); }
+.ruleChoice span { display: grid; gap: 4px; }
+.ruleChoice strong { font-size: 12px; }
+.ruleChoice small { color: var(--muted); font-size: 11px; line-height: 1.5; }
+.form button, .ruleCard button { min-height: 44px; width: fit-content; padding: 9px 16px; border: 0; border-radius: 999px; color: var(--paper); background: var(--ink); font-size: 12px; font-weight: 750; cursor: pointer; }
+.form button:disabled, .ruleCard button:disabled { opacity: .55; cursor: not-allowed; }
+.list { margin-top: 34px; }
+.ruleCard { margin-top: 12px; }
+.ruleCard header { display: flex; justify-content: space-between; gap: 12px; }
+.ruleCard h3 { margin: 0; font-size: 15px; }
+.ruleCard header p, .ruleCard > p, .ruleCard time { color: var(--muted); font-size: 11px; }
+.ruleCard ul { display: flex; flex-wrap: wrap; gap: 7px; padding: 0; list-style: none; }
+.ruleCard li { padding: 5px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 10px; }
+@media (max-width: 600px) { .page { padding: 28px 15px 56px; } .panel, .ruleCard { padding: 16px; } .ruleCard header { flex-direction: column; } }
