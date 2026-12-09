@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   allowedDevOrigins: ["127.0.0.1"],
-  transpilePackages: ["@scanfiti/shared", "@scanfiti/triage-engine"],
+  transpilePackages: ["@scanfiti/shared", "@scanfiti/triage-engine", "@scanfiti/dicom"],
 };
 
 export default nextConfig;

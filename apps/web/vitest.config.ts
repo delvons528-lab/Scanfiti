@@ -18,6 +18,7 @@ export default defineConfig({
       "apps/web/tests/unit/**/*.test.tsx",
       "packages/shared/tests/**/*.test.ts",
       "packages/triage-engine/tests/**/*.test.ts",
+      "packages/dicom/tests/**/*.test.ts",
     ],
     coverage: {
       provider: "v8",
