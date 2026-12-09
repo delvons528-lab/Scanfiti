@@ -861,7 +861,7 @@ function AssessmentResultView({ result: response }: { result: ApiSuccess }) {
         </div>
       </section>
 
-      <p className={styles.resultId}>Private assessment reference: <code>{response.guestAssessmentId}</code>. Keep it somewhere safe; it is not included in a link.</p>
+      <p className={styles.resultId}>Private assessment reference: <code>{response.guestAssessmentId}</code>. <Link href={`/assessments/${encodeURIComponent(response.guestAssessmentId)}`}>Open saved result</Link>. Anyone with this reference can view the saved result, so keep it private.</p>
       <p className={styles.resultDisclaimer}>This is a suggestion to discuss with a clinician, not a scan order. A licensed radiographer or doctor will confirm which scan, if any, is appropriate and safe for you.</p>
     </article>
   );
