@@ -7,12 +7,12 @@ import { siteCopy } from "@/lib/copy";
 import { Wordmark } from "@/components/marketing/Wordmark";
 
 const links = [
-  { href: "#how-it-works", label: siteCopy.navigation.how },
-  { href: "#scans", label: siteCopy.navigation.scans },
+  { href: "/#how-it-works", label: siteCopy.navigation.how },
+  { href: "/#scans", label: siteCopy.navigation.scans },
   { href: "/assess", label: siteCopy.navigation.assessment },
   { href: "/account", label: "Sign in" },
-  { href: "#clinicians", label: siteCopy.navigation.clinicians },
-  { href: "#faq", label: siteCopy.navigation.faq },
+  { href: "/#clinicians", label: siteCopy.navigation.clinicians },
+  { href: "/#faq", label: siteCopy.navigation.faq },
 ];
 
 export function Header() {
@@ -57,13 +57,13 @@ export function Header() {
   return (
     <header className="site-header">
       <div className="header-inner page-container">
-        <Link className="brand-link" href="#top" aria-label="Scanfiti home" onClick={() => setOpen(false)}>
+        <Link className="brand-link" href="/#top" aria-label="Scanfiti home" onClick={() => setOpen(false)}>
           <Wordmark />
         </Link>
         <nav className="desktop-nav" aria-label="Main navigation">
-          {links.map((link) => <a key={link.href} href={link.href}>{link.label}</a>)}
+          {links.map((link) => <Link key={link.href} href={link.href}>{link.label}</Link>)}
         </nav>
-        <a className="button button-small button-dark header-cta" href="#waitlist">{siteCopy.navigation.waitlist}</a>
+        <Link className="button button-small button-dark header-cta" href="/#waitlist">{siteCopy.navigation.waitlist}</Link>
         <button
           ref={toggleRef}
           type="button"
@@ -77,8 +77,8 @@ export function Header() {
         </button>
         {open && (
           <nav ref={menuRef} id="mobile-navigation" className="mobile-nav" aria-label="Mobile navigation">
-            {links.map((link) => <a key={link.href} href={link.href} onClick={closeMenu}>{link.label}</a>)}
-            <a className="button button-dark" href="#waitlist" onClick={closeMenu}>{siteCopy.navigation.waitlist}</a>
+            {links.map((link) => <Link key={link.href} href={link.href} onClick={closeMenu}>{link.label}</Link>)}
+            <Link className="button button-dark" href="/#waitlist" onClick={closeMenu}>{siteCopy.navigation.waitlist}</Link>
           </nav>
         )}
       </div>

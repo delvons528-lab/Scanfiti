@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { DM_Sans, Fraunces } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const displayFont = Fraunces({ subsets: ["latin"], variable: "--font-display", display: "swap" });
-const bodyFont = DM_Sans({ subsets: ["latin"], variable: "--font-body", display: "swap" });
+const displayFont = localFont({ src: "./fonts/fraunces-latin.woff2", variable: "--font-display", display: "swap", weight: "100 900" });
+const bodyFont = localFont({ src: "./fonts/instrument-sans-latin.woff2", variable: "--font-body", display: "swap", weight: "400 700" });
 
 const siteOrigin = process.env.NEXT_PUBLIC_SITE_URL ?? "https://scanfiti.example";
 
@@ -14,7 +14,6 @@ export const metadata: Metadata = {
     template: "%s | Scanfiti",
   },
   description: "Understand imaging options to discuss with a clinician, learn about safety considerations and prepare for your next step.",
-  alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     siteName: "Scanfiti",
@@ -40,13 +39,13 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#153e3a",
+  themeColor: "#0F2A2E",
   colorScheme: "light",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="en" data-scroll-behavior="smooth">
       <body className={`${displayFont.variable} ${bodyFont.variable}`}>
         <a className="skip-link" href="#main-content">Skip to content</a>
         {children}

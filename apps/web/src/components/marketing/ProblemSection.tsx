@@ -1,5 +1,6 @@
 import { ArrowUpRight, CircleHelp, ClipboardCheck, MapPin } from "lucide-react";
 import { siteCopy } from "@/lib/copy";
+import { Reveal, RevealGroup } from "@/components/marketing/Reveal";
 
 const icons = [CircleHelp, ClipboardCheck, MapPin];
 
@@ -7,14 +8,20 @@ export function ProblemSection() {
   return (
     <section className="section section-paper problem-section" aria-labelledby="problem-title">
       <div className="page-container">
-        <div className="section-heading split-heading">
+        <Reveal className="section-heading split-heading">
           <div>
             <p className="eyebrow eyebrow-dark"><span className="eyebrow-line" />{siteCopy.problem.eyebrow}</p>
-            <h2 id="problem-title">{siteCopy.problem.title}</h2>
+            <h2 id="problem-title" aria-label={siteCopy.problem.titles[0]}>
+              <span className="problem-title-rotator" aria-hidden="true">
+                {siteCopy.problem.titles.map((title) => (
+                  <span className="problem-title-slide" key={title}>{title}</span>
+                ))}
+              </span>
+            </h2>
           </div>
           <p className="section-intro">{siteCopy.problem.intro}</p>
-        </div>
-        <div className="problem-cards">
+        </Reveal>
+        <RevealGroup className="problem-cards" itemClassName="problem-reveal">
           {siteCopy.problem.cards.map((card, index) => {
             const Icon = icons[index];
             return (
@@ -26,7 +33,7 @@ export function ProblemSection() {
               </article>
             );
           })}
-        </div>
+        </RevealGroup>
       </div>
     </section>
   );

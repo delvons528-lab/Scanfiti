@@ -12,6 +12,7 @@ export const CLINICAL_REVIEW_PENDING = "pending" as const;
 
 export type Outcome = "SUGGESTION" | "CLINICIAN_REVIEW" | "NO_SAFE_SUGGESTION" | "EMERGENCY";
 export type ScanModality = "XRAY" | "ULTRASOUND" | "CT" | "MRI";
+export type ExaminationModality = ScanModality | "ECG";
 export type SafetyFlagLevel = "BLOCK" | "REVIEW" | "INFO";
 export type ClinicalRuleId =
   | "emergency-red-flags"
@@ -27,6 +28,7 @@ export type ClinicalRuleId =
   | "pregnancy-lower-abdomen-options"
   | "modality-question-mapping"
   | "draft-examination-target"
+  | "emergency-indicative-imaging"
   | "spine-emergency-follow-up"
   | "head-emergency-follow-up"
   | "spine-numbness-review"
@@ -53,6 +55,7 @@ export const clinicalRuleRegistry = [
   { id: "pregnancy-lower-abdomen-options", summary: "Pregnancy with lower-right abdominal pain prioritizes ultrasound and holds CT.", clinicalReview: "pending" },
   { id: "modality-question-mapping", summary: "Shared symptom answers are summarized by modality; available MRI and CT safety checks affect provisional options.", clinicalReview: "pending" },
   { id: "draft-examination-target", summary: "A selected body area is formatted as a provisional examination label; it does not choose views, sequences, contrast, or determine need.", clinicalReview: "pending" },
+  { id: "emergency-indicative-imaging", summary: "Information-only emergency examination examples are mapped from reported warning signs and area; emergency teams decide what is needed.", clinicalReview: "pending" },
   { id: "spine-emergency-follow-up", summary: "New spine weakness or bladder/bowel changes stop the flow for emergency care.", clinicalReview: "pending" },
   { id: "head-emergency-follow-up", summary: "A recent seizure stops the flow for emergency care.", clinicalReview: "pending" },
   { id: "spine-numbness-review", summary: "New spine numbness or tingling is raised for clinician review.", clinicalReview: "pending" },
@@ -71,7 +74,16 @@ export interface RankedScanOption {
   modality: ScanModality;
   rank: number;
   examination: string;
+  clinicalReview: "pending";
+  usesIonizingRadiation: boolean;
   reason: string;
+}
+
+export interface IndicativeExamination {
+  modality: ExaminationModality;
+  examination: string;
+  reason: string;
+  clinicalReview: "pending";
 }
 
 export interface WhyNotEntry {
@@ -101,6 +113,8 @@ export interface AssessmentResult {
   safetyFlags: readonly SafetyFlag[];
   prepChecklists: readonly PrepChecklist[];
   message: string;
+  displayMessage: string;
+  indicativeExaminations?: readonly IndicativeExamination[];
 }
 
 export const EMERGENCY_MESSAGE = "Call 999 / 112 or go to the nearest emergency department now.";
@@ -161,25 +175,52 @@ const subregionLabels: Partial<Record<AssessmentEngineInput["bodyRegion"]["subre
   FOOT: "foot",
 };
 
-const modalityExamNames: Record<ScanModality, string> = {
+const modalityExamNames: Record<ExaminationModality, string> = {
   XRAY: "X-ray",
   ULTRASOUND: "Ultrasound",
   CT: "CT scan",
   MRI: "MRI",
+  ECG: "Heart tracing (ECG)",
 };
 
-function examinationTarget(input: AssessmentEngineInput): string {
-  const region = input.bodyRegion.region;
-  let target = subregionLabels[input.bodyRegion.subregion] ?? regionLabels[region];
-  if (input.bodyRegion.side === "LEFT" || input.bodyRegion.side === "RIGHT") {
-    const side = input.bodyRegion.side.toLowerCase();
+type ExaminationArea = Pick<AssessmentEngineInput["bodyRegion"], "region" | "subregion" | "side">;
+
+function examinationTarget(bodyRegion: ExaminationArea): string {
+  const region = bodyRegion.region;
+  let target = subregionLabels[bodyRegion.subregion] ?? regionLabels[region];
+  if (bodyRegion.side === "LEFT" || bodyRegion.side === "RIGHT") {
+    const side = bodyRegion.side.toLowerCase();
     if (!target.includes(side)) target = `${side} ${target}`;
-  } else if (input.bodyRegion.side === "BOTH") target = `${target} (both sides)`;
+  } else if (bodyRegion.side === "BOTH") target = `${target} (both sides)`;
   return target;
 }
 
-function examinationLabel(input: AssessmentEngineInput, modality: ScanModality): string {
-  return `${modalityExamNames[modality]} of the ${examinationTarget(input)}`;
+/** Formats a draft label only; a clinician confirms whether imaging is needed and the protocol. */
+export function examinationLabel(modality: ExaminationModality, bodyRegion: ExaminationArea): string {
+  if (modality === "ECG") return modalityExamNames.ECG;
+  if (modality === "XRAY" && bodyRegion.region === "CHEST") return "Chest X-ray";
+  if (modality === "ULTRASOUND" && bodyRegion.region === "ABDOMEN") {
+    const abdominalAreas: Partial<Record<AssessmentEngineInput["bodyRegion"]["subregion"], string>> = {
+      UPPER_ABDOMEN_RIGHT: "upper right area",
+      UPPER_ABDOMEN_MIDDLE: "upper middle area",
+      UPPER_ABDOMEN_LEFT: "upper left area",
+      LOWER_ABDOMEN_RIGHT: "lower right area",
+      LOWER_ABDOMEN_MIDDLE: "lower middle area",
+      LOWER_ABDOMEN_LEFT: "lower left area",
+    };
+    const subregion = abdominalAreas[bodyRegion.subregion];
+    return subregion ? `Abdominal ultrasound (${subregion})` : "Abdominal ultrasound";
+  }
+  if (modality === "ULTRASOUND" && bodyRegion.region === "PELVIS") return "Pelvic ultrasound";
+  if (modality === "MRI" && bodyRegion.region === "BACK" && bodyRegion.subregion === "SPINE") {
+    return "MRI of the spine (lower back or the area you chose)";
+  }
+  const target = examinationTarget(bodyRegion);
+  const label = `${modalityExamNames[modality]} of the ${target}`;
+  if (modality === "XRAY" && bodyRegion.region === "LOWER_LIMB" && bodyRegion.subregion === "KNEE") {
+    return `${label} (usually 2 views)`;
+  }
+  return label;
 }
 
 const prepItems: Record<ScanModality, readonly string[]> = {
@@ -243,7 +284,7 @@ function makeTrace(ruleId: ClinicalRuleId, state: RuleTraceEntry["state"], detai
 
 function makeSkippedTrace(reason: string): RuleTraceEntry[] {
   return clinicalRuleRegistry
-    .filter((rule) => rule.id !== "emergency-red-flags")
+    .filter((rule) => rule.id !== "emergency-red-flags" && rule.id !== "emergency-indicative-imaging")
     .map((rule) => makeTrace(rule.id, "SKIPPED", reason));
 }
 
@@ -261,7 +302,11 @@ function hasFollowUpEmergencyFlag(input: AssessmentEngineInput): boolean {
     || input.regionFollowUps.headSeizure === "YES";
 }
 
-function emergencyResult(detail: string, trace: readonly RuleTraceEntry[]): AssessmentResult {
+function emergencyResult(
+  detail: string,
+  trace: readonly RuleTraceEntry[],
+  indicativeExaminations: readonly IndicativeExamination[],
+): AssessmentResult {
   return {
     status: "EMERGENCY",
     ruleVersionId: TRIAGE_RULESET_VERSION,
@@ -280,6 +325,8 @@ function emergencyResult(detail: string, trace: readonly RuleTraceEntry[]): Asse
     }],
     prepChecklists: [],
     message: EMERGENCY_MESSAGE,
+    displayMessage: EMERGENCY_MESSAGE,
+    indicativeExaminations,
   };
 }
 
@@ -419,6 +466,12 @@ function makeBaseTrace(input: AssessmentEngineInput): RuleTraceEntry[] {
     hasDraftExaminationTarget ? "A provisional examination label is formed from the selected body area; exact protocol and need are not determined." : "No draft examination label is available for this area.",
   ));
 
+  trace.push(makeTrace(
+    "emergency-indicative-imaging",
+    "NOT_MATCHED",
+    "No current emergency stop was triggered, so the information-only emergency examination list is not shown.",
+  ));
+
   return trace;
 }
 
@@ -501,6 +554,80 @@ export function assessmentMessageForOutcome(status: Outcome): string {
   return "These general options are for discussion with a clinician, who will confirm whether imaging is appropriate.";
 }
 
+export function assessmentDisplayMessage(status: Outcome, optionCount: number): string {
+  if (status === "NO_SAFE_SUGGESTION") return "We can't safely name a scan from these answers. Please see a doctor.";
+  if (optionCount === 0 && status !== "EMERGENCY") {
+    return "Imaging is usually not needed first for this. A clinician can advise on next steps.";
+  }
+  return assessmentMessageForOutcome(status);
+}
+
+function examinationArea(
+  region: AssessmentEngineInput["bodyRegion"]["region"],
+  subregion: AssessmentEngineInput["bodyRegion"]["subregion"],
+  side: AssessmentEngineInput["bodyRegion"]["side"] = "MIDLINE",
+): AssessmentEngineInput["bodyRegion"] {
+  return { region, subregion, side, view: "NOT_SURE" };
+}
+
+function makeIndicativeExaminations(input: AssessmentEngineInput): IndicativeExamination[] {
+  const results: IndicativeExamination[] = [];
+  const push = (modality: ExaminationModality, area: AssessmentEngineInput["bodyRegion"], reason: string) => {
+    const examination = examinationLabel(modality, area);
+    if (results.some((item) => item.examination === examination)) return;
+    results.push({ modality, examination, reason, clinicalReview: "pending" });
+  };
+  const chestArea = examinationArea("CHEST", "GENERAL");
+  const headArea = examinationArea("HEAD", "GENERAL");
+  const abdomenArea = examinationArea("ABDOMEN", "GENERAL");
+  const spineArea = examinationArea("BACK", "SPINE", "MIDLINE");
+  const pelvisArea = examinationArea("PELVIS", "PELVIS_GENERAL");
+  const symptoms = input.emergencyCheck;
+
+  if (symptoms.worstHeadacheOrLossOfConsciousness === "YES") {
+    push("CT", headArea, "A CT scan may be considered by the emergency team for some urgent head presentations.");
+  }
+  if (symptoms.chestPainWithBreathlessnessOrSweating === "YES") {
+    push("ECG", chestArea, "A heart tracing may be part of the emergency team's assessment.");
+    push("XRAY", chestArea, "A chest X-ray may be considered by the emergency team.");
+    push("CT", chestArea, "The team may consider CT if they decide it is needed.");
+  }
+  if (symptoms.coughingBlood === "YES") {
+    push("XRAY", chestArea, "A chest X-ray may be considered by the emergency team.");
+    push("CT", chestArea, "The team may consider CT if they decide it is needed.");
+  }
+  if (symptoms.rigidAbdomenOrVomitingBlood === "YES") {
+    push("ULTRASOUND", abdomenArea, "An abdominal ultrasound may be considered by the emergency team.");
+    push("CT", abdomenArea, "The team may consider CT if they decide it is needed.");
+  }
+  if (symptoms.newLegWeaknessOrBladderBowelChange === "YES"
+    || input.regionFollowUps.spineLegWeakness === "YES"
+    || input.regionFollowUps.spineBladderBowelChange === "YES") {
+    push("MRI", spineArea, "The emergency team may consider MRI of the spine for these symptoms.");
+  }
+  if (symptoms.majorTrauma === "YES") {
+    const area = input.bodyRegion;
+    const candidates = regionOptions[area.region].length > 0 ? regionOptions[area.region] : ["XRAY", "CT"] as const;
+    for (const modality of candidates.slice(0, 3)) {
+      push(modality, area, "The emergency team decides whether imaging is needed and which examination is appropriate.");
+    }
+  }
+  if (symptoms.suddenSevereScrotalPain === "YES") {
+    push("ULTRASOUND", pelvisArea, "A pelvic ultrasound may be considered by the emergency team.");
+  }
+  if (symptoms.possibleSepsisSigns === "YES") {
+    const area = input.bodyRegion;
+    const candidates = regionOptions[area.region].length > 0 ? regionOptions[area.region] : ["CT"] as const;
+    for (const modality of candidates.slice(0, 3)) {
+      push(modality, area, "The emergency team decides whether imaging is needed for the reported area.");
+    }
+  }
+  if (input.regionFollowUps.headSeizure === "YES") {
+    push("CT", headArea, "The emergency team may consider a CT scan of the head.");
+  }
+  return results.slice(0, 3);
+}
+
 function makeResult(input: AssessmentEngineInput, trace: readonly RuleTraceEntry[]): AssessmentResult {
   const flags = makeSafetyFlags(input);
   const base = baseOptions(input);
@@ -510,7 +637,9 @@ function makeResult(input: AssessmentEngineInput, trace: readonly RuleTraceEntry
     .map((modality, index) => ({
       modality,
       rank: index + 1,
-      examination: examinationLabel(input, modality),
+      examination: examinationLabel(modality, input.bodyRegion),
+      clinicalReview: CLINICAL_REVIEW_PENDING,
+      usesIonizingRadiation: modality === "XRAY" || modality === "CT",
       reason: modalityReasons[modality],
     }));
   const whyNot = allModalities
@@ -534,6 +663,7 @@ function makeResult(input: AssessmentEngineInput, trace: readonly RuleTraceEntry
     safetyFlags: flags,
     prepChecklists,
     message: assessmentMessageForOutcome(status),
+    displayMessage: assessmentDisplayMessage(status, options.length),
   };
 }
 
@@ -556,8 +686,9 @@ export function assess(input: AssessmentEngineInput): AssessmentResult {
     const trace = [
       makeTrace("emergency-red-flags", "APPLIED", detail),
       ...makeSkippedTrace("Not evaluated after the emergency stop."),
+      makeTrace("emergency-indicative-imaging", "APPLIED", "An information-only list is included below the urgent instruction; the emergency team decides what is needed."),
     ];
-    return emergencyResult(detail, trace);
+    return emergencyResult(detail, trace, makeIndicativeExaminations(data));
   }
 
   const trace = [

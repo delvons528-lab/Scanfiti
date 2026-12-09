@@ -12,6 +12,7 @@ test("landing page supports the main waitlist journey and has no serious axe iss
     if (/hydration|hydrated/i.test(error.message)) hydrationErrors.push(error.message);
   });
 
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");
 
@@ -58,4 +59,42 @@ test("scan cards expand on mobile and expose the assessment link without serious
   const seriousViolations = results.violations.filter((violation) => violation.impact === "serious" || violation.impact === "critical");
   const summary = seriousViolations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`).join("\n");
   expect(seriousViolations.length, `Axe violations in expanded scan cards\n${summary}`).toBe(0);
+});
+
+test("landing cards reveal on scroll without changing their layout size", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+
+  const group = page.locator(".steps-grid");
+  await expect(group).toHaveAttribute("data-revealed", "false");
+  const heightBefore = await group.evaluate((element) => element.getBoundingClientRect().height);
+  await group.scrollIntoViewIfNeeded();
+  await expect(group).toHaveAttribute("data-revealed", "true");
+  await expect(group.locator(".step-card").first()).toBeVisible();
+  await page.waitForTimeout(500);
+  const heightAfter = await group.evaluate((element) => element.getBoundingClientRect().height);
+  expect(heightAfter).toBe(heightBefore);
+
+  const card = page.locator(".problem-card").first();
+  await card.scrollIntoViewIfNeeded();
+  await card.hover();
+  const transform = await card.evaluate((element) => getComputedStyle(element).transform);
+  expect(transform).not.toBe("none");
+});
+
+test("reduced motion disables landing entrance and hover movement", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+
+  const group = page.locator(".steps-grid");
+  const reveal = group.locator(".reveal-item").first();
+  await expect(reveal).toBeVisible();
+  await expect.poll(() => reveal.evaluate((element) => getComputedStyle(element).opacity)).toBe("1");
+  await expect.poll(() => reveal.evaluate((element) => getComputedStyle(element).transform)).toBe("none");
+  const card = page.locator(".problem-card").first();
+  await card.scrollIntoViewIfNeeded();
+  await card.hover();
+  await expect.poll(() => card.evaluate((element) => getComputedStyle(element).transform)).toBe("none");
+  await expect(card).toBeVisible();
 });

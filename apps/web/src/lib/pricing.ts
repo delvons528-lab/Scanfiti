@@ -1,7 +1,7 @@
 export const pricing = {
   currency: "KES",
   triagePriceMinor: 0,
-  consultationFromPriceMinor: null,
+  consultationPriceMinor: 50_000,
   scanPriceRangeMinor: null,
 } as const;
 
@@ -16,4 +16,4 @@ export function formatPrice(priceMinor: number | null): string {
   }).format(priceMinor / 100);
 }
 
-export const consultationPriceLabel = formatPrice(pricing.consultationFromPriceMinor);
+export const consultationPriceLabel = formatPrice(pricing.consultationPriceMinor);

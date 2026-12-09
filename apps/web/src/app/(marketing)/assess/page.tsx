@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FOOTER_DISCLAIMER, siteCopy } from "@/lib/copy";
+import { siteCopy } from "@/lib/copy";
 import { isAssessmentPublic } from "@/lib/assessment/config";
 import { AssessmentEntryClient } from "@/components/assessment/AssessmentEntryClient";
 import { AssessmentDraftBanner } from "@/components/assessment/AssessmentDraftBanner";
 import styles from "@/components/assessment/assessment.module.css";
+import { EmergencyStrip } from "@/components/marketing/EmergencyStrip";
+import { Header } from "@/components/marketing/Header";
+import { Footer } from "@/components/marketing/Footer";
 
 export const dynamic = "force-dynamic";
 
@@ -14,14 +17,14 @@ export const metadata: Metadata = {
 };
 
 export default function AssessmentPage() {
-  if (!isAssessmentPublic()) {
-    return (
+  const assessmentPublic = isAssessmentPublic();
+  const draftMode = process.env.NODE_ENV !== "production";
+  const content = assessmentPublic
+    ? <AssessmentEntryClient previewMode={draftMode} />
+    : (
+      <>
+      <AssessmentDraftBanner visible={draftMode} />
       <main className={styles.page} id="main-content">
-        <header className={styles.header}>
-          <Link href="/" className={styles.wordmark} aria-label="Scanfiti home">Scanfiti</Link>
-          <Link href="/#waitlist" className="button button-dark">{siteCopy.navigation.waitlist}</Link>
-        </header>
-        <AssessmentDraftBanner visible={process.env.NODE_ENV !== "production"} />
         <section className={styles.comingSoon} aria-labelledby="assessment-title">
           <p className="eyebrow eyebrow-dark"><span className="eyebrow-line" />A clearer first step</p>
           <h1 id="assessment-title">The assessment pathways are ready for clinical review.</h1>
@@ -29,10 +32,16 @@ export default function AssessmentPage() {
           <Link href="/#waitlist" className="button button-dark">{siteCopy.navigation.waitlist}</Link>
           <p className={styles.emergencyNote}>If this may be an emergency, call 999 / 112 or go to the nearest emergency department now.</p>
         </section>
-        <footer className={styles.footer}><p>{FOOTER_DISCLAIMER}</p></footer>
       </main>
+      </>
     );
-  }
 
-  return <AssessmentEntryClient footerDisclaimer={FOOTER_DISCLAIMER} previewMode={process.env.NODE_ENV !== "production"} />;
+  return (
+    <>
+      <EmergencyStrip />
+      <Header />
+      {content}
+      <Footer />
+    </>
+  );
 }

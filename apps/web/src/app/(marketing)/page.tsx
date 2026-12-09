@@ -9,6 +9,7 @@ import { Footer } from "@/components/marketing/Footer";
 import { Header } from "@/components/marketing/Header";
 import { Hero } from "@/components/marketing/Hero";
 import { PartnersSection } from "@/components/marketing/PartnersSection";
+import { RevealMotion } from "@/components/marketing/Reveal";
 import { PaymentSection } from "@/components/marketing/PaymentSection";
 import { ProblemSection } from "@/components/marketing/ProblemSection";
 import { SafetySection } from "@/components/marketing/SafetySection";
@@ -20,6 +21,7 @@ import { siteCopy } from "@/lib/copy";
 export const metadata: Metadata = {
   title: "Imaging guidance for your next conversation",
   description: "Learn about X-ray, Ultrasound, CT and MRI options to discuss with a clinician. General guidance only, not a diagnosis.",
+  alternates: { canonical: "/" },
 };
 
 const organizationJsonLd = {
@@ -46,9 +48,11 @@ function jsonLd(value: object): string {
 
 export default function MarketingPage() {
   return (
-    <>
+    <RevealMotion>
+    <div className="marketing-page">
       <EmergencyStrip />
       <Header />
+      <div aria-hidden="true" className="scroll-progress" />
       <main id="main-content">
         <Hero />
         <ProblemSection />
@@ -67,6 +71,7 @@ export default function MarketingPage() {
       <Footer />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(organizationJsonLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(faqJsonLd) }} />
-    </>
+    </div>
+    </RevealMotion>
   );
 }

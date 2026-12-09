@@ -145,7 +145,8 @@ function examCard(layout: Layout, exam: AssessmentResult["options"][number]): vo
   const bottom = layout.y - height;
   rectangle(layout, LEFT, bottom, CONTENT_WIDTH, height, palette.paper);
   rectangle(layout, LEFT, bottom, 3, height, palette.ink);
-  text(layout, `OPTION ${exam.rank}  |  ${exam.modality}`, LEFT + 14, layout.y - 17, 7.5, palette.accent, "F2");
+  const radiation = exam.usesIonizingRadiation ? "IONIZING RADIATION" : "NO IONIZING RADIATION";
+  text(layout, `OPTION ${exam.rank}  |  ${exam.modality}  |  ${radiation}`, LEFT + 14, layout.y - 17, 7.5, palette.accent, "F2");
   let y = layout.y - 35;
   for (const title of titleLines) {
     text(layout, title, LEFT + 14, y, 12, palette.ink, "F2");
@@ -208,7 +209,7 @@ function makePdf(result: AssessmentResult, guestAssessmentId: string): Uint8Arra
   text(layout, result.ruleVersionId, LEFT + 190, layout.y - 15, 9, palette.ink, "F1");
   layout.y -= 34;
 
-  const calloutLines = wrapText(result.message, CONTENT_WIDTH - 26, 9.5);
+  const calloutLines = wrapText(result.displayMessage, CONTENT_WIDTH - 26, 9.5);
   const calloutHeight = 18 + calloutLines.length * 14;
   ensureSpace(layout, calloutHeight + 6);
   const callout = statusColors(result.status);

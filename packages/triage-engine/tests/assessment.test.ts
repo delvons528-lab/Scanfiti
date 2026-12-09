@@ -3,8 +3,10 @@ import { AppError, type AssessmentEngineInput, type EmergencyCheck, type SafetyS
 import {
   assess,
   assessEmergencyCheck,
+  assessmentDisplayMessage,
   assessmentMessageForOutcome,
   clinicalRuleRegistry,
+  examinationLabel,
   resolveOutcome,
   TRIAGE_RULESET_VERSION,
 } from "../src/index";
@@ -167,6 +169,11 @@ describe("provisional server triage rules", () => {
     expect(assessmentMessageForOutcome("EMERGENCY")).toBe("Call 999 / 112 or go to the nearest emergency department now.");
   });
 
+  it("uses the requested wording when no scan is listed or no safe label is available", () => {
+    expect(assessmentDisplayMessage("CLINICIAN_REVIEW", 0)).toBe("Imaging is usually not needed first for this. A clinician can advise on next steps.");
+    expect(assessmentDisplayMessage("NO_SAFE_SUGGESTION", 0)).toBe("We can't safely name a scan from these answers. Please see a doctor.");
+  });
+
   it.each(goldenCases)("golden: %s", ({ patch, status, modalities }) => {
     const result = assess(makeAssessment(patch));
     expect(result.status).toBe(status);
@@ -187,6 +194,42 @@ describe("provisional server triage rules", () => {
     const result = assess(makeAssessment({ bodyRegion: { region: "NECK", subregion: "NECK_FRONT" } }));
     expect(result.options.every((option) => option.reason.length > 20)).toBe(true);
     expect(result.prepChecklists.map((item) => item.modality)).toEqual(result.options.map((item) => item.modality));
+    expect(result.options.every((item) => item.clinicalReview === "pending")).toBe(true);
+    expect(result.options.every((item) => item.usesIonizingRadiation === (item.modality === "XRAY" || item.modality === "CT"))).toBe(true);
+  });
+
+  it("formats the requested examination labels with selected side and subregion", () => {
+    expect(examinationLabel("XRAY", { region: "LOWER_LIMB", subregion: "KNEE", side: "LEFT" })).toBe("X-ray of the left knee (usually 2 views)");
+    expect(examinationLabel("ULTRASOUND", { region: "ABDOMEN", subregion: "UPPER_ABDOMEN_RIGHT", side: "RIGHT" })).toBe("Abdominal ultrasound (upper right area)");
+    expect(examinationLabel("ULTRASOUND", { region: "PELVIS", subregion: "PELVIS_GENERAL", side: "MIDLINE" })).toBe("Pelvic ultrasound");
+    expect(examinationLabel("MRI", { region: "BACK", subregion: "SPINE", side: "MIDLINE" })).toBe("MRI of the spine (lower back or the area you chose)");
+    expect(examinationLabel("CT", { region: "HEAD", subregion: "GENERAL", side: "MIDLINE" })).toBe("CT scan of the head");
+    expect(examinationLabel("XRAY", { region: "CHEST", subregion: "GENERAL", side: "MIDLINE" })).toBe("Chest X-ray");
+    expect(examinationLabel("MRI", { region: "CHEST", subregion: "CHEST_LEFT", side: "LEFT" })).toBe("MRI of the left chest");
+    expect(examinationLabel("MRI", { region: "OTHER", subregion: "OTHER", side: "NOT_SURE" })).toBe("MRI of the selected area");
+  });
+
+  it.each([
+    ["HEAD", ["GENERAL", "HEAD_FRONT", "HEAD_BACK", "EYE", "EAR", "JAW", "OTHER"]],
+    ["NECK", ["GENERAL", "NECK_FRONT", "NECK_BACK", "OTHER"]],
+    ["CHEST", ["GENERAL", "CHEST_CENTER", "CHEST_LEFT", "CHEST_RIGHT"]],
+    ["ABDOMEN", ["GENERAL", "UPPER_ABDOMEN_RIGHT", "UPPER_ABDOMEN_MIDDLE", "UPPER_ABDOMEN_LEFT", "LOWER_ABDOMEN_RIGHT", "LOWER_ABDOMEN_MIDDLE", "LOWER_ABDOMEN_LEFT"]],
+    ["PELVIS", ["PELVIS_GENERAL", "GENERAL", "OTHER"]],
+    ["BACK", ["GENERAL", "UPPER_BACK", "LOWER_BACK", "SPINE"]],
+    ["UPPER_LIMB", ["SHOULDER", "UPPER_ARM", "ELBOW", "FOREARM", "WRIST", "HAND", "GENERAL"]],
+    ["LOWER_LIMB", ["HIP", "THIGH", "KNEE", "LOWER_LEG", "ANKLE", "FOOT", "GENERAL"]],
+    ["OTHER", ["OTHER", "GENERAL"]],
+  ] as const)("formats all body-map subregions for %s", (region, subregions) => {
+    for (const subregion of subregions) {
+      const label = examinationLabel("CT", { region, subregion, side: "MIDLINE" });
+      expect(label).toContain("CT scan of the");
+      expect(label.length).toBeGreaterThan(12);
+    }
+  });
+
+  it("falls back to the body region when the subregion is not sure and includes both sides", () => {
+    const result = assess(makeAssessment({ bodyRegion: { region: "BACK", subregion: "NOT_SURE", side: "BOTH" } }));
+    expect(result.options[0]?.examination).toBe("MRI of the back or spine (both sides)");
   });
 
   it("returns an emergency result with every modality blocked after a red flag", () => {
@@ -195,7 +238,64 @@ describe("provisional server triage rules", () => {
     expect(result.message).toBe("Call 999 / 112 or go to the nearest emergency department now.");
     expect(result.whyNot).toHaveLength(4);
     expect(result.whyNot.every((entry) => entry.level === "BLOCK")).toBe(true);
-    expect(result.ruleTrace.filter((entry) => entry.state === "SKIPPED")).toHaveLength(clinicalRuleRegistry.length - 1);
+    expect(result.ruleTrace.filter((entry) => entry.state === "SKIPPED")).toHaveLength(clinicalRuleRegistry.length - 2);
+    expect(result.indicativeExaminations?.length).toBeGreaterThanOrEqual(1);
+    expect(result.indicativeExaminations?.length).toBeLessThanOrEqual(3);
+    expect(result.indicativeExaminations?.every((item) => item.clinicalReview === "pending")).toBe(true);
+    expect(result.ruleTrace.find((entry) => entry.ruleId === "emergency-indicative-imaging")).toMatchObject({ state: "APPLIED", clinicalReview: "pending" });
+  });
+
+  it.each(emergencyCases)("adds information-only examples for warning sign: $name", ({ patch }) => {
+    const result = assess(makeAssessment(patch));
+    expect(result.status).toBe("EMERGENCY");
+    expect(result.options).toEqual([]);
+    expect(result.indicativeExaminations?.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("deduplicates overlapping chest warning examples", () => {
+    const result = assess(makeAssessment({ emergencyCheck: { chestPainWithBreathlessnessOrSweating: "YES", coughingBlood: "YES" } }));
+    expect(result.indicativeExaminations?.map((item) => item.modality)).toEqual(["ECG", "XRAY", "CT"]);
+  });
+
+  it("uses a generic selected-area fallback for possible sepsis signs", () => {
+    const result = assess(makeAssessment({
+      emergencyCheck: { possibleSepsisSigns: "YES" },
+      bodyRegion: { region: "OTHER", subregion: "OTHER" },
+    }));
+    expect(result.indicativeExaminations?.[0]?.examination).toBe("CT scan of the selected area");
+  });
+
+  it.each([
+    ["HEAD", "GENERAL"], ["NECK", "GENERAL"], ["CHEST", "GENERAL"], ["ABDOMEN", "GENERAL"],
+    ["PELVIS", "PELVIS_GENERAL"], ["BACK", "SPINE"], ["UPPER_LIMB", "SHOULDER"],
+    ["LOWER_LIMB", "KNEE"], ["OTHER", "OTHER"],
+  ] as const)("formats the emergency information list for area %s/%s", (region, subregion) => {
+    const result = assess(makeAssessment({
+      emergencyCheck: { majorTrauma: "YES" },
+      bodyRegion: { region, subregion, side: "LEFT" },
+    }));
+    expect(result.status).toBe("EMERGENCY");
+    expect(result.indicativeExaminations?.length).toBeGreaterThanOrEqual(1);
+    expect(result.indicativeExaminations?.length).toBeLessThanOrEqual(3);
+    expect(result.indicativeExaminations?.every((item) => item.examination.length > 10)).toBe(true);
+  });
+
+  it.each([
+    ["head seizure", { bodyRegion: { region: "HEAD", subregion: "GENERAL" }, regionFollowUps: { headSeizure: "YES" } }],
+    ["spine weakness", { regionFollowUps: { spineLegWeakness: "YES" } }],
+    ["spine bladder/bowel change", { regionFollowUps: { spineBladderBowelChange: "YES" } }],
+  ] as const)("adds information-only examples for follow-up emergency: %s", (_name, patch) => {
+    const result = assess(makeAssessment(patch));
+    expect(result.status).toBe("EMERGENCY");
+    expect(result.indicativeExaminations?.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it.each(["PAST", "NOT_SURE"] as const)("reviews a historical or uncertain warning sign (%s)", (answer) => {
+    const result = assess(makeAssessment({ emergencyCheck: { coughingBlood: answer } }));
+    const trace = result.ruleTrace.find((entry) => entry.ruleId === "historical-emergency-review");
+    expect(result.status).toBe("CLINICIAN_REVIEW");
+    expect(trace).toMatchObject({ state: "APPLIED" });
+    expect(result.safetyFlags).toContainEqual(expect.objectContaining({ id: "historical-emergency-review", level: "REVIEW" }));
   });
 
   it("rejects invalid structured engine input with a typed error", () => {

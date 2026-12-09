@@ -9,7 +9,7 @@ import {
   type Answer,
 } from "@scanfiti/shared";
 
-export const ASSESSMENT_SESSION_KEY = "scanfiti-assessment-progress-v3";
+export const ASSESSMENT_SESSION_KEY = "scanfiti-assessment-progress-v4";
 
 export const emergencyQuestions = [
   { key: "worstHeadacheOrLossOfConsciousness", label: "Sudden, extremely severe headache or loss of consciousness" },
@@ -124,6 +124,8 @@ export const symptomFactors = [
 
 export interface AssessmentDraft {
   emergencyCheck: Partial<Record<EmergencyFlag, AssessmentInput["emergencyCheck"][EmergencyFlag]>>;
+  warningSelection?: "SIGNS" | "NONE" | "NOT_SURE";
+  warningHistoryAnswer?: Answer;
   consentAccepted: boolean;
   consentToken: string | null;
   profile: {
@@ -138,6 +140,7 @@ export interface AssessmentDraft {
   symptomInterview: {
     onset?: AssessmentInput["symptomInterview"]["onset"];
     duration?: AssessmentInput["symptomInterview"]["duration"];
+    durationRange?: "UNDER_3_DAYS" | "THREE_DAYS_TO_TWO_WEEKS" | "TWO_TO_SIX_WEEKS" | "OVER_SIX_WEEKS";
     severity?: AssessmentInput["symptomInterview"]["severity"];
     character: AssessmentInput["symptomInterview"]["character"];
     betterBy: AssessmentInput["symptomInterview"]["betterBy"];
@@ -157,9 +160,17 @@ export type AssessmentStepId =
   | "previous-imaging-type" | "previous-imaging-date" | "previous-imaging-report" | "review"
   | `followup:${keyof RegionFollowUps}` | `safety:${keyof SafetyScreen}`;
 
+export type AssessmentScreenId =
+  | "warning" | "consent" | "subject" | "age" | "guardian-consent" | "sex" | "pregnancy"
+  | "breastfeeding" | "body-region" | "onset" | "duration" | "severity" | "safety"
+  | "previous-imaging" | "previous-imaging-type" | "note"
+  | `followup:${keyof RegionFollowUps}`;
+
 export function createInitialAssessmentDraft(): AssessmentDraft {
   return {
     emergencyCheck: {},
+    warningSelection: undefined,
+    warningHistoryAnswer: undefined,
     consentAccepted: false,
     consentToken: null,
     profile: {},
@@ -169,6 +180,47 @@ export function createInitialAssessmentDraft(): AssessmentDraft {
     safetyScreen: {},
     previousImaging: {},
   };
+}
+
+export function getAssessmentScreens(draft: AssessmentDraft): AssessmentScreenId[] {
+  const screens: AssessmentScreenId[] = ["warning", "consent", "subject", "age"];
+  if (typeof draft.profile.ageYears === "number" && draft.profile.ageYears < 16) screens.push("guardian-consent");
+  screens.push("sex");
+  if (pregnancyQuestionApplies(draft.profile)) screens.push("pregnancy", "breastfeeding");
+  screens.push("body-region", "onset", "duration", "severity");
+  for (const followUp of followUpQuestions[draft.bodyRegion?.region ?? "OTHER"] ?? []) {
+    screens.push(`followup:${followUp.key}`);
+  }
+  screens.push("safety", "previous-imaging");
+  if (draft.previousImaging.hasPreviousImaging === "YES") screens.push("previous-imaging-type");
+  screens.push("note");
+  return screens;
+}
+
+export function canContinueFromScreen(screen: AssessmentScreenId, draft: AssessmentDraft): boolean {
+  if (screen === "warning") {
+    if (!draft.warningSelection) return false;
+    const hasCurrentSign = emergencyQuestions.some(({ key }) => draft.emergencyCheck[key] === "YES");
+    return (!hasCurrentSign && draft.warningSelection !== "NONE") || Boolean(draft.warningHistoryAnswer);
+  }
+  if (screen === "consent") return draft.consentAccepted;
+  if (screen === "subject") return Boolean(draft.profile.subject);
+  if (screen === "age") return draft.profile.ageYears === "NOT_SURE"
+    || (typeof draft.profile.ageYears === "number" && Number.isInteger(draft.profile.ageYears) && draft.profile.ageYears >= 0 && draft.profile.ageYears <= 120);
+  if (screen === "guardian-consent") return draft.profile.guardianConsent === true;
+  if (screen === "sex") return Boolean(draft.profile.sex);
+  if (screen === "pregnancy") return Boolean(draft.profile.pregnancy && draft.profile.pregnancy !== "NOT_APPLICABLE");
+  if (screen === "breastfeeding") return Boolean(draft.safetyScreen.breastfeeding);
+  if (screen === "body-region") return Boolean(draft.bodyRegion?.region && draft.bodyRegion.subregion);
+  if (screen === "onset") return Boolean(draft.symptomInterview.onset);
+  if (screen === "duration") return Boolean(draft.symptomInterview.duration);
+  if (screen === "severity") return draft.symptomInterview.severity !== undefined;
+  if (screen === "safety") return safetyQuestions.every(({ key }) => draft.safetyScreen[key] !== undefined);
+  if (screen === "previous-imaging") return Boolean(draft.previousImaging.hasPreviousImaging);
+  if (screen === "previous-imaging-type") return Boolean(draft.previousImaging.type && draft.previousImaging.type !== "NOT_APPLICABLE");
+  if (screen === "note") return true;
+  if (screen.startsWith("followup:")) return Boolean(draft.regionFollowUps[screen.slice("followup:".length) as keyof RegionFollowUps]);
+  return false;
 }
 
 export function pregnancyQuestionApplies(profile: AssessmentDraft["profile"]): boolean {
@@ -244,7 +296,7 @@ export function createAssessmentInput(draft: AssessmentDraft): AssessmentInput {
   const profile = draft.profile;
   const region = draft.bodyRegion;
   const prior = draft.previousImaging;
-  if (!profile.subject || profile.ageYears === undefined || !profile.sex || !region || !draft.symptomInterview.onset || !draft.symptomInterview.duration || draft.symptomInterview.severity === undefined || !draft.symptomInterview.cancerHistory || !draft.consentToken) {
+  if (!profile.subject || profile.ageYears === undefined || !profile.sex || !region || !draft.symptomInterview.onset || !draft.symptomInterview.duration || draft.symptomInterview.severity === undefined || !draft.consentToken) {
     throw new Error("The assessment is incomplete.");
   }
 
@@ -282,7 +334,7 @@ export function createAssessmentInput(draft: AssessmentDraft): AssessmentInput {
       character: draft.symptomInterview.character.length ? draft.symptomInterview.character : ["NOT_SURE"],
       betterBy: draft.symptomInterview.betterBy.length ? draft.symptomInterview.betterBy : ["NOT_SURE"],
       worseBy: draft.symptomInterview.worseBy.length ? draft.symptomInterview.worseBy : ["NOT_SURE"],
-      cancerHistory: draft.symptomInterview.cancerHistory,
+      cancerHistory: draft.symptomInterview.cancerHistory ?? "NOT_SURE",
       ...(draft.symptomInterview.chiefComplaint.trim() ? { chiefComplaint: draft.symptomInterview.chiefComplaint.trim().slice(0, 500) } : {}),
     },
     regionFollowUps,
@@ -311,7 +363,6 @@ const severityValues = ["NOT_SURE"] as const;
 const characterValues = ["SHARP", "DULL", "ACHING", "BURNING", "CRAMPING", "THROBBING", "TIGHT", "NUMBNESS", "TINGLING", "OTHER", "NOT_SURE"] as const;
 const factorValues = ["MOVEMENT", "REST", "POSITION", "TOUCH", "EATING", "COUGHING", "EXERTION", "MEDICINE", "OTHER", "NONE", "NOT_SURE"] as const;
 const answerValues = ["YES", "NO", "NOT_SURE"] as const;
-const yesNoValues = ["YES", "NO"] as const;
 const emergencyAnswerValues = ["YES", "NO", "PAST", "NOT_SURE"] as const;
 const previousTypeValues = ["XRAY", "ULTRASOUND", "CT", "MRI", "OTHER", "NOT_APPLICABLE"] as const;
 const previousDateValues = ["WITHIN_ONE_MONTH", "ONE_TO_SIX_MONTHS", "SIX_TO_TWELVE_MONTHS", "OVER_ONE_YEAR", "NOT_SURE", "NOT_APPLICABLE"] as const;
@@ -332,6 +383,8 @@ export function normalizeAssessmentDraft(value: unknown): AssessmentDraft {
       if (isOneOf(answer, emergencyAnswerValues)) draft.emergencyCheck[key] = answer;
     }
   }
+  if (raw.warningSelection === "SIGNS" || raw.warningSelection === "NONE" || raw.warningSelection === "NOT_SURE") draft.warningSelection = raw.warningSelection;
+  if (isOneOf(raw.warningHistoryAnswer, answerValues)) draft.warningHistoryAnswer = raw.warningHistoryAnswer;
   draft.consentAccepted = raw.consentAccepted === true;
   draft.consentToken = typeof raw.consentToken === "string" && raw.consentToken.length <= 2_000 ? raw.consentToken : null;
 
@@ -361,6 +414,7 @@ export function normalizeAssessmentDraft(value: unknown): AssessmentDraft {
     const data = symptoms as Record<string, unknown>;
     if (isOneOf(data.onset, onsetValues)) draft.symptomInterview.onset = data.onset;
     if (isOneOf(data.duration, durationValues)) draft.symptomInterview.duration = data.duration;
+    if (isOneOf(data.durationRange, ["UNDER_3_DAYS", "THREE_DAYS_TO_TWO_WEEKS", "TWO_TO_SIX_WEEKS", "OVER_SIX_WEEKS"] as const)) draft.symptomInterview.durationRange = data.durationRange;
     if ((typeof data.severity === "number" && Number.isInteger(data.severity) && data.severity >= 1 && data.severity <= 10) || isOneOf(data.severity, severityValues)) draft.symptomInterview.severity = data.severity as AssessmentInput["symptomInterview"]["severity"];
     if (Array.isArray(data.character)) draft.symptomInterview.character = data.character.filter((item): item is AssessmentInput["symptomInterview"]["character"][number] => isOneOf(item, characterValues));
     if (Array.isArray(data.betterBy)) draft.symptomInterview.betterBy = data.betterBy.filter((item): item is AssessmentInput["symptomInterview"]["betterBy"][number] => isOneOf(item, factorValues));

@@ -1,48 +1,52 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import {
+  Activity,
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  Ban,
-  CircleAlert,
-  CircleCheck,
+  Baby,
+  Bone,
+  Check,
+  ChevronDown,
   CircleHelp,
+  Clock3,
   Download,
+  Heart,
+  HeartPulse,
   Info,
+  Minus,
+  Plus,
+  ScanLine,
+  Shield,
   ShieldAlert,
   ShieldCheck,
+  Siren,
+  UserRound,
+  UsersRound,
+  Zap,
 } from "lucide-react";
-import {
-  ASSESSMENT_CONSENT_VERSION,
-  type AssessmentInput,
-  type BodyRegion,
-  type BodySubregion,
-  type BodyView,
-  type RegionFollowUps,
-  type SafetyScreen,
-} from "@scanfiti/shared";
-import type { AssessmentResult, Outcome, SafetyFlagLevel, ScanModality } from "@scanfiti/triage-engine";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { ASSESSMENT_CONSENT_VERSION, type AssessmentInput, type BodyRegion, type BodyView, type EmergencyFlag, type RegionFollowUps, type SafetyScreen } from "@scanfiti/shared";
+import type { AssessmentResult, Outcome, SafetyFlagLevel } from "@scanfiti/triage-engine";
 import { BodyMap } from "./BodyMap";
 import styles from "./assessment.module.css";
 import {
   ASSESSMENT_SESSION_KEY,
   bodyRegions,
   bodySubregions,
-  canContinueFromStep,
+  canContinueFromScreen,
   createAssessmentInput,
   createInitialAssessmentDraft,
   emergencyQuestions,
   followUpQuestions,
-  getAssessmentStepGroups,
+  getAssessmentScreens,
   normalizeAssessmentDraft,
   safetyQuestions,
-  symptomCharacters,
-  symptomFactors,
   type AssessmentDraft,
-  type AssessmentStepId,
+  type AssessmentScreenId,
 } from "@/lib/assessment/flow";
 import { downloadAssessmentPdf } from "@/lib/assessment/pdf";
 
@@ -54,97 +58,140 @@ interface ApiSuccess {
 interface ChoiceOption {
   value: string;
   label: string;
+  icon: ReactNode;
 }
 
-const yesNoOptions = [
-  { value: "YES", label: "Yes" },
-  { value: "NO", label: "No" },
-  { value: "NOT_SURE", label: "Not sure" },
-];
+interface ToggleOption {
+  value: string;
+  label: string;
+  icon: ReactNode;
+}
 
-const answerLabels: Record<string, string> = {
-  YES: "Yes", NO: "No", NOT_SURE: "Not sure", PAST: "Happened before", NOT_APPLICABLE: "Not applicable",
-  FEMALE: "Female", MALE: "Male", INTERSEX: "Intersex", PREFER_NOT_TO_SAY: "Prefer not to say",
-  ME: "Me", MY_CHILD: "My child", SOMEONE_ELSE: "Someone else",
-  SUDDEN: "Sudden", GRADUAL: "Gradual", AFTER_INJURY: "After an injury",
-  LESS_THAN_ONE_DAY: "Less than one day", ONE_TO_THREE_DAYS: "1–3 days", FOUR_TO_SEVEN_DAYS: "4–7 days",
-  ONE_TO_FOUR_WEEKS: "1–4 weeks", MORE_THAN_FOUR_WEEKS: "More than 4 weeks",
-  WITHIN_ONE_MONTH: "Within the last month", ONE_TO_SIX_MONTHS: "1–6 months ago",
-  SIX_TO_TWELVE_MONTHS: "6–12 months ago", OVER_ONE_YEAR: "More than a year ago",
-  XRAY: "X-ray", ULTRASOUND: "Ultrasound", CT: "CT", MRI: "MRI", OTHER: "Other",
+const warningLabels: Record<(typeof emergencyQuestions)[number]["key"], string> = {
+  worstHeadacheOrLossOfConsciousness: "Sudden severe headache or fainting",
+  chestPainWithBreathlessnessOrSweating: "Chest pain with breathlessness or sweating",
+  coughingBlood: "Coughing blood",
+  rigidAbdomenOrVomitingBlood: "Rigid belly or vomiting blood",
+  newLegWeaknessOrBladderBowelChange: "New leg weakness or loss of bladder or bowel control",
+  majorTrauma: "Major injury",
+  suddenSevereScrotalPain: "Sudden severe testicle pain",
+  possibleSepsisSigns: "Signs of a serious infection",
 };
 
-const onsetOptions = [
-  { value: "SUDDEN", label: "Sudden" }, { value: "GRADUAL", label: "Gradual" },
-  { value: "AFTER_INJURY", label: "After an injury" }, { value: "NOT_SURE", label: "Not sure" },
-];
-const durationOptions = [
-  { value: "LESS_THAN_ONE_DAY", label: "Less than one day" }, { value: "ONE_TO_THREE_DAYS", label: "1–3 days" },
-  { value: "FOUR_TO_SEVEN_DAYS", label: "4–7 days" }, { value: "ONE_TO_FOUR_WEEKS", label: "1–4 weeks" },
-  { value: "MORE_THAN_FOUR_WEEKS", label: "More than 4 weeks" }, { value: "NOT_SURE", label: "Not sure" },
-];
-const subjectOptions = [
-  { value: "ME", label: "Me" }, { value: "MY_CHILD", label: "My child" },
-  { value: "SOMEONE_ELSE", label: "Someone else" },
-];
-const sexOptions = [
-  { value: "FEMALE", label: "Female" }, { value: "MALE", label: "Male" },
-  { value: "INTERSEX", label: "Intersex" }, { value: "NOT_SURE", label: "Not sure" },
-  { value: "PREFER_NOT_TO_SAY", label: "Prefer not to say" },
-];
-const pregnancyOptions = [
-  { value: "YES", label: "Yes" }, { value: "NO", label: "No" }, { value: "NOT_SURE", label: "Not sure" },
-];
-const previousTypeOptions = [
-  { value: "XRAY", label: "X-ray" }, { value: "ULTRASOUND", label: "Ultrasound" },
-  { value: "CT", label: "CT" }, { value: "MRI", label: "MRI" }, { value: "OTHER", label: "Other" },
-];
-const previousDateOptions = [
-  { value: "WITHIN_ONE_MONTH", label: "Within the last month" }, { value: "ONE_TO_SIX_MONTHS", label: "1–6 months ago" },
-  { value: "SIX_TO_TWELVE_MONTHS", label: "6–12 months ago" }, { value: "OVER_ONE_YEAR", label: "More than a year ago" },
-  { value: "NOT_SURE", label: "Not sure" },
+const warningOptions: ToggleOption[] = emergencyQuestions.map(({ key }) => ({
+  value: key,
+  label: warningLabels[key],
+  icon: <AlertTriangle size={19} aria-hidden="true" />,
+}));
+
+const subjectOptions: ChoiceOption[] = [
+  { value: "ME", label: "Me", icon: <UserRound size={20} aria-hidden="true" /> },
+  { value: "MY_CHILD", label: "My child", icon: <Baby size={20} aria-hidden="true" /> },
+  { value: "SOMEONE_ELSE", label: "Someone else", icon: <UsersRound size={20} aria-hidden="true" /> },
 ];
 
-function ChoiceGroup({
+const sexOptions: ChoiceOption[] = [
+  { value: "FEMALE", label: "Female", icon: <UserRound size={20} aria-hidden="true" /> },
+  { value: "MALE", label: "Male", icon: <UserRound size={20} aria-hidden="true" /> },
+  { value: "INTERSEX", label: "Intersex", icon: <UserRound size={20} aria-hidden="true" /> },
+  { value: "NOT_SURE", label: "Not sure", icon: <CircleHelp size={20} aria-hidden="true" /> },
+  { value: "PREFER_NOT_TO_SAY", label: "Prefer not to say", icon: <Info size={20} aria-hidden="true" /> },
+];
+
+const yesNoNotSure: ChoiceOption[] = [
+  { value: "YES", label: "Yes", icon: <Check size={20} aria-hidden="true" /> },
+  { value: "NO", label: "No", icon: <CircleHelp size={20} aria-hidden="true" /> },
+  { value: "NOT_SURE", label: "Not sure", icon: <Info size={20} aria-hidden="true" /> },
+];
+
+const onsetOptions: ChoiceOption[] = [
+  { value: "SUDDEN", label: "Sudden", icon: <Zap size={20} aria-hidden="true" /> },
+  { value: "GRADUAL", label: "Gradual", icon: <Activity size={20} aria-hidden="true" /> },
+  { value: "AFTER_INJURY", label: "After an injury", icon: <Bone size={20} aria-hidden="true" /> },
+  { value: "NOT_SURE", label: "Not sure", icon: <CircleHelp size={20} aria-hidden="true" /> },
+];
+
+const durationOptions: ChoiceOption[] = [
+  { value: "UNDER_3_DAYS", label: "Under 3 days", icon: <Clock3 size={20} aria-hidden="true" /> },
+  { value: "THREE_DAYS_TO_TWO_WEEKS", label: "3 days to 2 weeks", icon: <Clock3 size={20} aria-hidden="true" /> },
+  { value: "TWO_TO_SIX_WEEKS", label: "2 to 6 weeks", icon: <Clock3 size={20} aria-hidden="true" /> },
+  { value: "OVER_SIX_WEEKS", label: "Over 6 weeks", icon: <Clock3 size={20} aria-hidden="true" /> },
+];
+
+const safetyGroups: { id: string; label: string; icon: ReactNode; keys: readonly (keyof SafetyScreen)[] }[] = [
+  { id: "pacemakerOrIcd", label: "Pacemaker or heart device", icon: <HeartPulse size={19} aria-hidden="true" />, keys: ["pacemakerOrIcd"] },
+  { id: "otherImplantOrMetal", label: "Other implants or metal", icon: <Shield size={19} aria-hidden="true" />, keys: ["cochlearImplant", "aneurysmClip", "neurostimulator", "insulinPump", "otherImplant", "metalFragmentsOrShrapnel"] },
+  { id: "kidneyDiseaseOrDialysis", label: "Kidney disease", icon: <Heart size={19} aria-hidden="true" />, keys: ["kidneyDiseaseOrDialysis"] },
+  { id: "diabetes", label: "Diabetes", icon: <Activity size={19} aria-hidden="true" />, keys: ["diabetes"] },
+  { id: "contrastAllergy", label: "Contrast allergy", icon: <ShieldAlert size={19} aria-hidden="true" />, keys: ["contrastAllergy"] },
+  { id: "thyroidDisease", label: "Thyroid disease", icon: <HeartPulse size={19} aria-hidden="true" />, keys: ["thyroidDisease"] },
+  { id: "claustrophobia", label: "Claustrophobia", icon: <CircleHelp size={19} aria-hidden="true" />, keys: ["claustrophobia"] },
+  { id: "breastfeeding", label: "Breastfeeding", icon: <Heart size={19} aria-hidden="true" />, keys: ["breastfeeding"] },
+];
+
+const allSafetyKeys = safetyQuestions.map(({ key }) => key);
+
+const reducedVariants = {
+  enter: { opacity: 1, x: 0 },
+  center: { opacity: 1, x: 0 },
+  exit: { opacity: 1, x: 0 },
+};
+
+function ChoiceCards({
   name,
   legend,
   value,
   options,
-  onChange,
-  errorId,
-  error,
-  help,
+  onSelect,
 }: {
   name: string;
   legend: string;
-  value?: string;
+  value?: string | number;
   options: readonly ChoiceOption[];
-  onChange(value: string): void;
-  errorId?: string;
-  error?: boolean;
-  help?: string;
+  onSelect(value: string): void;
 }) {
-  const describedBy = [help ? `${name}-help` : null, error ? errorId : null].filter(Boolean).join(" ") || undefined;
+  const reduceMotion = useReducedMotion();
   return (
-    <fieldset className={styles.questionGroup} aria-describedby={describedBy}>
+    <fieldset className={styles.choiceFieldset}>
       <legend>{legend}</legend>
-      {help && <p className={styles.questionHelp} id={`${name}-help`}>{help}</p>}
-      <div className={styles.choiceList}>
+      <div className={styles.answerGrid} data-count={options.length} role="radiogroup" aria-label={legend}>
         {options.map((option) => {
-          const id = `${name}-${option.value.toLowerCase().replaceAll("_", "-")}`;
+          const selected = String(value) === option.value;
           return (
-            <label className={styles.choice} htmlFor={id} key={option.value}>
+            <motion.label
+              className={styles.answerCard}
+              data-selected={selected || undefined}
+              key={option.value}
+              whileHover={reduceMotion ? undefined : { y: -2 }}
+              whileTap={reduceMotion ? undefined : { scale: 0.98 }}
+              transition={{ duration: reduceMotion ? 0 : 0.16 }}
+            >
               <input
-                id={id}
-                name={name}
+                className={styles.visuallyHidden}
                 type="radio"
+                name={name}
                 value={option.value}
-                checked={value === option.value}
-                aria-describedby={error ? errorId : undefined}
-                onChange={() => onChange(option.value)}
+                checked={selected}
+                aria-label={option.label}
+                onChange={() => onSelect(option.value)}
               />
-              <span>{option.label}</span>
-            </label>
+              <span className={styles.answerIcon}>{option.icon}</span>
+              <span className={styles.answerLabel}>{option.label}</span>
+              <AnimatePresence initial={false}>
+                {selected && (
+                  <motion.span
+                    className={styles.answerCheck}
+                    initial={reduceMotion ? false : { scale: 0, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={reduceMotion ? undefined : { scale: 0, opacity: 0 }}
+                    transition={{ duration: reduceMotion ? 0 : 0.16 }}
+                    aria-hidden="true"
+                  >
+                    <Check size={16} />
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </motion.label>
           );
         })}
       </div>
@@ -152,142 +199,109 @@ function ChoiceGroup({
   );
 }
 
-function MultiChoiceGroup({
-  name,
-  legend,
-  values,
+function ToggleCards({
+  label,
   options,
-  onChange,
-  errorId,
-  error,
-  help,
+  selected,
+  onToggle,
 }: {
-  name: string;
-  legend: string;
-  values: readonly string[];
-  options: readonly ChoiceOption[];
-  onChange(values: string[]): void;
-  errorId?: string;
-  error?: boolean;
-  help?: string;
+  label: string;
+  options: readonly ToggleOption[];
+  selected: readonly string[];
+  onToggle(value: string): void;
 }) {
-  const describedBy = [help ? `${name}-help` : null, error ? errorId : null].filter(Boolean).join(" ") || undefined;
-  function toggle(value: string) {
-    if (value === "NOT_SURE" || value === "NONE") {
-      onChange(values.includes(value) ? [] : [value]);
-      return;
-    }
-    const withoutExclusive = values.filter((item) => item !== "NOT_SURE" && item !== "NONE");
-    onChange(withoutExclusive.includes(value) ? withoutExclusive.filter((item) => item !== value) : [...withoutExclusive, value]);
+  const reduceMotion = useReducedMotion();
+  function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+    if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(event.key)) return;
+    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
+    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (index < 0) return;
+    event.preventDefault();
+    const offset = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
+    buttons[(index + offset + buttons.length) % buttons.length]?.focus();
   }
   return (
-    <fieldset className={styles.questionGroup} aria-describedby={describedBy}>
-      <legend>{legend}</legend>
-      {help && <p className={styles.questionHelp} id={`${name}-help`}>{help}</p>}
-      <div className={styles.choiceList}>
-        {options.map((option) => {
-          const id = `${name}-${option.value.toLowerCase().replaceAll("_", "-")}`;
-          return (
-            <label className={styles.choice} htmlFor={id} key={option.value}>
-              <input
-                id={id}
-                name={`${name}[]`}
-                type="checkbox"
-                value={option.value}
-                checked={values.includes(option.value)}
-                aria-describedby={error ? errorId : undefined}
-                aria-invalid={error || undefined}
-                onChange={() => toggle(option.value)}
-              />
-              <span>{option.label}</span>
-            </label>
-          );
-        })}
-      </div>
-    </fieldset>
+    <div className={styles.answerGrid} role="group" aria-label={label} onKeyDown={moveFocus}>
+      {options.map((option) => {
+        const isSelected = selected.includes(option.value);
+        return (
+          <motion.button
+            type="button"
+            className={styles.answerCard}
+            data-selected={isSelected || undefined}
+            aria-pressed={isSelected}
+            key={option.value}
+            onClick={() => onToggle(option.value)}
+            whileHover={reduceMotion ? undefined : { y: -2 }}
+            whileTap={reduceMotion ? undefined : { scale: 0.98 }}
+            transition={{ duration: reduceMotion ? 0 : 0.16 }}
+          >
+            <span className={styles.answerIcon}>{option.icon}</span>
+            <span className={styles.answerLabel}>{option.label}</span>
+            <AnimatePresence initial={false}>
+              {isSelected && (
+                <motion.span
+                  className={styles.answerCheck}
+                  initial={reduceMotion ? false : { scale: 0, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={reduceMotion ? undefined : { scale: 0, opacity: 0 }}
+                  transition={{ duration: reduceMotion ? 0 : 0.16 }}
+                  aria-hidden="true"
+                >
+                  <Check size={16} />
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </motion.button>
+        );
+      })}
+    </div>
   );
 }
 
-function pageHeading(index: number): { title: string; description: string } {
-  const headings = [
-    { title: "First, an emergency check", description: "Answer each item. If you select yes, the assessment stops and shows urgent next steps." },
-    { title: "Who is this assessment for?", description: "Agree to continue and tell us who you are answering for." },
-    { title: "A little about the person", description: "Age and pregnancy information help flag when a clinician needs to review imaging safety." },
-    { title: "Where are the symptoms?", description: "Select the body area and the closest part of that area." },
-    { title: "When did it start and how severe is it?", description: "Choose the closest answers; not sure is okay." },
-    { title: "What do the symptoms feel like?", description: "Choose any descriptions and factors that fit." },
-    { title: "A few more details", description: "Answer the questions shown for the area and add any history for the clinician." },
-    { title: "MRI safety questions", description: "These answers help flag items that the MRI team must check." },
-    { title: "CT and imaging safety", description: "Select any contrast or imaging team details that apply." },
-    { title: "Previous imaging and review", description: "Add previous scan details if available, then review your answers." },
-  ];
-  return headings[index] ?? headings[0];
+function screenCopy(screen: AssessmentScreenId, draft: AssessmentDraft): { title: string; note: string } {
+  if (screen === "warning") return { title: "Is any of this happening right now?", note: "This helps us show urgent next steps if you need them." };
+  if (screen === "consent") return { title: "Do you agree to continue?", note: "Your answers are used to prepare general guidance for a clinician conversation." };
+  if (screen === "subject") return { title: "Who is it for?", note: "This helps us use the right words in the questions." };
+  if (screen === "age") return { title: "How old are they?", note: "Age can change which safety details a clinician needs to review." };
+  if (screen === "guardian-consent") return { title: "Are you their parent or guardian?", note: "A parent or guardian must confirm answers for someone under 16." };
+  if (screen === "sex") return { title: "What is their sex?", note: "This helps us ask only the relevant pregnancy question." };
+  if (screen === "pregnancy") return { title: "Could they be pregnant?", note: "This can affect which imaging options need clinician review." };
+  if (screen === "breastfeeding") return { title: "Are they breastfeeding?", note: "The imaging team may need this information before planning a scan." };
+  if (screen === "body-region") return { title: "Where is the problem?", note: "Choose the closest area on the map or from the list." };
+  if (screen === "onset") return { title: "How did it start?", note: "The timing can help organize what to discuss." };
+  if (screen === "duration") return { title: "How long has it been happening?", note: "Choose the closest time range." };
+  if (screen === "severity") return { title: "How strong is it?", note: "Use the number that feels closest right now." };
+  if (screen.startsWith("followup:")) {
+    const key = screen.slice("followup:".length) as keyof RegionFollowUps;
+    const question = (followUpQuestions[draft.bodyRegion?.region ?? "OTHER"] ?? []).find((item) => item.key === key);
+    return { title: question?.label ?? "A little more about this area", note: "This helps decide what should be raised with a clinician." };
+  }
+  if (screen === "safety") return { title: "Do any of these apply?", note: "These details can affect scan safety or preparation." };
+  if (screen === "previous-imaging") return { title: "Have they had a scan for this problem before?", note: "Previous images or reports may help the clinician." };
+  if (screen === "previous-imaging-type") return { title: "Which scan was it?", note: "If you are not sure, choose the closest answer." };
+  return { title: "Anything else you want the clinician to know?", note: "This note is for the clinician and is not used to calculate scan options." };
 }
 
-function labelFor(value: string | number | undefined): string {
+function answerLabel(value: string | number | undefined): string {
   if (value === undefined) return "Not answered";
-  return answerLabels[String(value)] ?? String(value).replaceAll("_", " ").toLowerCase();
+  const labels: Record<string, string> = {
+    YES: "Yes", NO: "No", NOT_SURE: "Not sure", PAST: "Happened before", NOT_APPLICABLE: "Not applicable",
+    FEMALE: "Female", MALE: "Male", INTERSEX: "Intersex", PREFER_NOT_TO_SAY: "Prefer not to say",
+    ME: "Me", MY_CHILD: "My child", SOMEONE_ELSE: "Someone else", SUDDEN: "Sudden", GRADUAL: "Gradual",
+    AFTER_INJURY: "After an injury", ONE_TO_THREE_DAYS: "Under 3 days", FOUR_TO_SEVEN_DAYS: "3 days to 2 weeks",
+    ONE_TO_FOUR_WEEKS: "3 days to 2 weeks", MORE_THAN_FOUR_WEEKS: "More than 2 weeks", XRAY: "X-ray",
+    ULTRASOUND: "Ultrasound", CT: "CT", MRI: "MRI", OTHER: "Other",
+  };
+  return labels[String(value)] ?? String(value).replaceAll("_", " ").toLowerCase();
 }
 
-function modalityQuestionAnswers(draft: AssessmentDraft, modality: ScanModality): { question: string; answer: string }[] {
-  const region = draft.bodyRegion?.region;
-  const regionLabel = bodyRegions.find((item) => item.key === region)?.label ?? "Not selected";
-  const subregionLabel = region && draft.bodyRegion
-    ? bodySubregions[region].find((item) => item.key === draft.bodyRegion?.subregion)?.label
-    : undefined;
-  const sideLabel = draft.bodyRegion?.side && draft.bodyRegion.side !== "NOT_SURE"
-    ? labelFor(draft.bodyRegion.side)
-    : undefined;
-  const area = [subregionLabel, sideLabel].filter(Boolean).join(" · ") || regionLabel;
-  const previousImaging = labelFor(draft.previousImaging.hasPreviousImaging);
-  const pregnancy = draft.profile.pregnancy ? labelFor(draft.profile.pregnancy) : "Not applicable based on the profile answers";
-  const symptoms = draft.symptomInterview;
-  const answer = (key: keyof SafetyScreen) => labelFor(draft.safetyScreen[key]);
-  const followUp = (key: keyof RegionFollowUps) => labelFor(draft.regionFollowUps[key]);
-
-  const commonArea = { question: "Where are the symptoms?", answer: area };
-  const prior = { question: "Has there been imaging for these symptoms?", answer: previousImaging };
-  if (modality === "XRAY") {
-    const rows = [commonArea, { question: "How did it start?", answer: labelFor(symptoms.onset) }];
-    if (region === "LOWER_LIMB") rows.push({ question: "Can they put weight on the affected leg?", answer: followUp("musculoskeletalCanBearWeight") });
-    if (region === "LOWER_LIMB" || region === "UPPER_LIMB") rows.push({ question: "Is there a visible change in shape?", answer: followUp("musculoskeletalVisibleDeformity") });
-    rows.push({ question: "Could they be pregnant?", answer: pregnancy }, prior);
-    return rows;
-  }
-  if (modality === "ULTRASOUND") {
-    return [
-      commonArea,
-      { question: "How long has this been happening?", answer: labelFor(symptoms.duration) },
-      { question: "What did they select as making it worse?", answer: symptoms.worseBy.map(labelFor).join(", ") || "Not answered" },
-      { question: "Could they be pregnant?", answer: pregnancy },
-      prior,
-    ];
-  }
-  if (modality === "CT") {
-    return [
-      commonArea,
-      { question: "How did it start?", answer: labelFor(symptoms.onset) },
-      { question: "How long has this been happening?", answer: labelFor(symptoms.duration) },
-      { question: "How severe does it feel?", answer: labelFor(symptoms.severity) },
-      { question: "Could they be pregnant?", answer: pregnancy },
-      ...([
-        ["kidneyDiseaseOrDialysis", "Kidney disease or dialysis"],
-        ["diabetes", "Diabetes"],
-        ["contrastAllergy", "Previous contrast reaction"],
-        ["metforminUse", "Metformin use"],
-        ["thyroidDisease", "Thyroid disease"],
-      ] as const).map(([key, question]) => ({ question, answer: answer(key) })),
-      prior,
-    ];
-  }
-  const relevantFollowUps = followUpQuestions[region ?? "OTHER"] ?? [];
-  const mriQuestions = safetyQuestions.filter(({ group }) => group === "mri-safety");
-  return [
-    commonArea,
-    ...relevantFollowUps.map(({ key, label }) => ({ question: label, answer: followUp(key) })),
-    ...mriQuestions.map(({ key, label }) => ({ question: label, answer: answer(key) })),
-    prior,
-  ];
+function getUrgentState(draft: AssessmentDraft): boolean {
+  const warningIsCurrent = emergencyQuestions.some(({ key }) => draft.emergencyCheck[key] === "YES");
+  return warningIsCurrent
+    || draft.regionFollowUps.spineLegWeakness === "YES"
+    || draft.regionFollowUps.spineBladderBowelChange === "YES"
+    || draft.regionFollowUps.headSeizure === "YES";
 }
 
 export default function AssessmentWizard() {
@@ -298,14 +312,19 @@ export default function AssessmentWizard() {
   const [pageError, setPageError] = useState<string | null>(null);
   const [consentBusy, setConsentBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const [storageUnavailable, setStorageUnavailable] = useState(false);
-  const [emergency, setEmergency] = useState(false);
+  const [direction, setDirection] = useState<1 | -1>(1);
   const [result, setResult] = useState<ApiSuccess | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const stepGroups = useMemo(() => getAssessmentStepGroups(draft), [draft]);
-  const safeIndex = Math.min(stepIndex, stepGroups.length - 1);
-  const currentSteps: AssessmentStepId[] = stepGroups[safeIndex] ?? ["emergency"];
-  const heading = pageHeading(safeIndex);
+  const autoAdvanceRef = useRef<number | null>(null);
+  const cancelReviewRef = useRef(false);
+  const reduceMotion = useReducedMotion();
+  const screens = useMemo(() => getAssessmentScreens(draft), [draft]);
+  const safeIndex = Math.min(stepIndex, screens.length - 1);
+  const currentScreen = screens[safeIndex] ?? "warning";
+  const copy = screenCopy(currentScreen, draft);
+  const urgent = getUrgentState(draft);
 
   useEffect(() => {
     const restoreProgress = () => {
@@ -330,51 +349,55 @@ export default function AssessmentWizard() {
   }, []);
 
   useEffect(() => {
-    if (!restored || emergency || result) return;
+    if (!restored || result) return;
     try {
       sessionStorage.setItem(ASSESSMENT_SESSION_KEY, JSON.stringify({ draft, stepIndex: safeIndex }));
     } catch {
       window.setTimeout(() => setStorageUnavailable(true), 0);
     }
-  }, [draft, emergency, restored, result, safeIndex]);
+  }, [draft, restored, result, safeIndex]);
 
   useEffect(() => {
     headingRef.current?.focus();
-  }, [safeIndex, emergency, result]);
+  }, [currentScreen, reviewing, result]);
 
-  function updateDraft(patch: Partial<AssessmentDraft>) {
-    setDraft((current) => ({ ...current, ...patch }));
+  useEffect(() => () => {
+    if (autoAdvanceRef.current !== null) window.clearTimeout(autoAdvanceRef.current);
+  }, []);
+
+  function clearMessages() {
     setFormError(false);
     setPageError(null);
   }
 
-  function updateProfile(patch: Partial<AssessmentDraft["profile"]>) {
-    setDraft((current) => ({ ...current, profile: { ...current.profile, ...patch } }));
-    setFormError(false);
-    setPageError(null);
+  function scheduleAdvance() {
+    clearMessages();
+    setDirection(1);
+    if (autoAdvanceRef.current !== null) window.clearTimeout(autoAdvanceRef.current);
+    autoAdvanceRef.current = window.setTimeout(() => {
+      setStepIndex((index) => Math.min(index + 1, screens.length - 1));
+      autoAdvanceRef.current = null;
+    }, 350);
   }
 
-  function updateSymptoms(patch: Partial<AssessmentDraft["symptomInterview"]>) {
-    setDraft((current) => ({ ...current, symptomInterview: { ...current.symptomInterview, ...patch } }));
-    setFormError(false);
-    setPageError(null);
+  function answerAndAdvance(update: (current: AssessmentDraft) => AssessmentDraft) {
+    setDraft(update);
+    scheduleAdvance();
   }
 
-  async function showEmergency(emergencyAnswers: AssessmentDraft["emergencyCheck"]) {
-    setDraft((current) => ({ ...current, emergencyCheck: emergencyAnswers }));
-    setEmergency(true);
-    setPageError(null);
-    try { sessionStorage.removeItem(ASSESSMENT_SESSION_KEY); } catch { setStorageUnavailable(true); }
-    try {
-      await fetch("/api/assessments/emergency", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(emergencyAnswers),
-        cache: "no-store",
-      });
-    } catch {
-      // The user-facing emergency instruction remains visible even if the connection is interrupted.
-    }
+  function updateDraft(update: (current: AssessmentDraft) => AssessmentDraft) {
+    setDraft(update);
+    clearMessages();
+  }
+
+  function goBack() {
+    if (autoAdvanceRef.current !== null) window.clearTimeout(autoAdvanceRef.current);
+    autoAdvanceRef.current = null;
+    cancelReviewRef.current = true;
+    setReviewing(false);
+    setDirection(-1);
+    clearMessages();
+    setStepIndex((index) => Math.max(index - 1, 0));
   }
 
   async function continueFromConsent() {
@@ -392,10 +415,11 @@ export default function AssessmentWizard() {
         cache: "no-store",
       });
       if (!response.ok) throw new Error("Consent could not be recorded.");
-      const data = await response.json() as { token: string };
+      const data = await response.json() as { token?: unknown };
       if (typeof data.token !== "string") throw new Error("Consent could not be recorded.");
-      setDraft((current) => ({ ...current, consentToken: data.token }));
-      setStepIndex((index) => Math.min(index + 1, stepGroups.length - 1));
+      setDraft((current) => ({ ...current, consentToken: data.token as string }));
+      setDirection(1);
+      setStepIndex((index) => Math.min(index + 1, screens.length - 1));
     } catch {
       setPageError("Consent could not be recorded right now. Please try again.");
     } finally {
@@ -404,6 +428,11 @@ export default function AssessmentWizard() {
   }
 
   async function submitAssessment() {
+    cancelReviewRef.current = false;
+    setReviewing(true);
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 1_000));
+    if (cancelReviewRef.current) return;
+
     try {
       const assessment = createAssessmentInput(draft);
       setSubmitting(true);
@@ -425,6 +454,7 @@ export default function AssessmentWizard() {
       try { sessionStorage.removeItem(ASSESSMENT_SESSION_KEY); } catch { setStorageUnavailable(true); }
     } catch (error: unknown) {
       setPageError(error instanceof Error ? error.message : "We could not create your result. Please try again.");
+      setReviewing(false);
     } finally {
       setSubmitting(false);
     }
@@ -432,357 +462,428 @@ export default function AssessmentWizard() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!currentSteps.every((step) => canContinueFromStep(step, draft))) {
+    clearMessages();
+    if (!canContinueFromScreen(currentScreen, draft)) {
       setFormError(true);
       return;
     }
-    setFormError(false);
-    setPageError(null);
-    if (currentSteps.includes("review")) {
-      await submitAssessment();
-      return;
-    }
-    if (currentSteps.includes("consent")) {
+    if (currentScreen === "consent") {
       await continueFromConsent();
       return;
     }
-    setStepIndex((index) => Math.min(index + 1, stepGroups.length - 1));
+    if (currentScreen === "note") {
+      await submitAssessment();
+      return;
+    }
+    setDirection(1);
+    setStepIndex((index) => Math.min(index + 1, screens.length - 1));
   }
 
-  function goBack() {
-    setFormError(false);
-    setPageError(null);
-    setStepIndex((index) => Math.max(0, index - 1));
+  function updateProfile(patch: Partial<AssessmentDraft["profile"]>) {
+    updateDraft((current) => ({ ...current, profile: { ...current.profile, ...patch } }));
   }
 
-  function restartAssessment() {
-    setDraft(createInitialAssessmentDraft());
-    setStepIndex(0);
-    setFormError(false);
-    setPageError(null);
-    setEmergency(false);
-    setResult(null);
-    try { sessionStorage.removeItem(ASSESSMENT_SESSION_KEY); } catch { setStorageUnavailable(true); }
+  function updateSymptoms(patch: Partial<AssessmentDraft["symptomInterview"]>) {
+    updateDraft((current) => ({ ...current, symptomInterview: { ...current.symptomInterview, ...patch } }));
   }
 
-  function makeRadio(name: string, legend: string, value: unknown, options: readonly ChoiceOption[], onChange: (value: string) => void, help?: string): ReactNode {
-    return <ChoiceGroup name={name} legend={legend} value={typeof value === "string" || typeof value === "number" ? String(value) : undefined} options={options} onChange={onChange} error={formError} errorId="step-error" help={help} />;
+  function warningAnswers(selected: readonly EmergencyFlag[], history: AssessmentDraft["warningHistoryAnswer"]): AssessmentDraft["emergencyCheck"] {
+    return Object.fromEntries(emergencyQuestions.map(({ key }) => {
+      const answer = selected.includes(key) ? "YES" : history === "YES" ? "PAST" : history === "NOT_SURE" ? "NOT_SURE" : "NO";
+      return [key, answer];
+    })) as AssessmentDraft["emergencyCheck"];
   }
 
-  function makeMulti(name: string, legend: string, values: readonly string[], options: readonly (readonly [string, string])[], onChange: (values: string[]) => void, help?: string): ReactNode {
-    return <MultiChoiceGroup name={name} legend={legend} values={values} options={options.map(([value, label]) => ({ value, label }))} onChange={onChange} error={formError} errorId="step-error" help={help} />;
+  function toggleWarning(value: EmergencyFlag) {
+    const selected = emergencyQuestions.filter(({ key }) => draft.emergencyCheck[key] === "YES").map(({ key }) => key);
+    const next = selected.includes(value) ? selected.filter((key) => key !== value) : [...selected, value];
+    updateDraft((current) => ({
+      ...current,
+      warningSelection: next.length ? "SIGNS" : "NONE",
+      warningHistoryAnswer: next.length ? current.warningHistoryAnswer : undefined,
+      emergencyCheck: warningAnswers(next, next.length ? current.warningHistoryAnswer : undefined),
+    }));
   }
 
-  function renderStep(step: AssessmentStepId): ReactNode {
-    const currentStep = step;
-    if (currentStep === "emergency") {
+  function chooseWarningStatus(status: "NONE" | "NOT_SURE") {
+    const answer = status === "NONE" ? "NO" : "NOT_SURE";
+    const emergencyCheck = Object.fromEntries(emergencyQuestions.map(({ key }) => [key, answer])) as AssessmentDraft["emergencyCheck"];
+    updateDraft((current) => ({ ...current, warningSelection: status, warningHistoryAnswer: undefined, emergencyCheck }));
+  }
+
+  function setWarningHistory(value: string) {
+    const history = value as AssessmentDraft["warningHistoryAnswer"];
+    const selected = emergencyQuestions.filter(({ key }) => draft.emergencyCheck[key] === "YES").map(({ key }) => key);
+    updateDraft((current) => ({
+      ...current,
+      warningHistoryAnswer: history,
+      emergencyCheck: warningAnswers(selected, history),
+    }));
+  }
+
+  function toggleSafety(value: string) {
+    const selected = safetyGroups.filter((group) => group.keys.some((key) => draft.safetyScreen[key] === "YES")).map((group) => group.id);
+    const next = selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value];
+    const safetyScreen = Object.fromEntries(allSafetyKeys.map((key) => [
+      key,
+      safetyGroups.some((group) => next.includes(group.id) && group.keys.includes(key)) ? "YES" : "NO",
+    ])) as SafetyScreen;
+    updateDraft((current) => ({ ...current, safetyScreen }));
+  }
+
+  function chooseSafetyStatus(status: "NONE" | "NOT_SURE") {
+    const answer = status === "NONE" ? "NO" : "NOT_SURE";
+    const safetyScreen = Object.fromEntries(allSafetyKeys.map((key) => [key, answer])) as SafetyScreen;
+    updateDraft((current) => ({ ...current, safetyScreen }));
+  }
+
+  function selectRegion(region: BodyRegion, side: AssessmentInput["bodyRegion"]["side"], view: "FRONT" | "BACK") {
+    updateDraft((current) => {
+      const previous = current.bodyRegion;
+      const subregion = previous?.region === region
+        ? previous.subregion
+        : bodySubregions[region].find((item) => item.key === "GENERAL")?.key ?? bodySubregions[region][0].key;
+      return { ...current, mapView: view, bodyRegion: { region, subregion, side, view } };
+    });
+  }
+
+  function renderScreen(screen: AssessmentScreenId): ReactNode {
+    if (screen === "warning") {
+      const selected = emergencyQuestions.filter(({ key }) => draft.emergencyCheck[key] === "YES").map(({ key }) => key);
+      const chips: ToggleOption[] = [
+        ...warningOptions,
+        { value: "NONE", label: "None of these", icon: <ShieldCheck size={19} aria-hidden="true" /> },
+        { value: "NOT_SURE", label: "I’m not sure", icon: <CircleHelp size={19} aria-hidden="true" /> },
+      ];
+      const isNone = draft.warningSelection === "NONE";
+      const isNotSure = draft.warningSelection === "NOT_SURE";
       return (
-        <div className={styles.emergencyList}>
-          <p className={styles.questionHelp}>For each warning sign, tell us whether it is happening now, happened before, does not apply, or you are not sure. If it is not happening now, answer each item and continue with the assessment; tell the clinician about any past or uncertain warning sign. A sign happening now stops the assessment and shows urgent next steps.</p>
-          {emergencyQuestions.map(({ key, label }) => (
-            <ChoiceGroup
-              key={key}
-              name={`emergency-${key}`}
-              legend={label}
-              value={draft.emergencyCheck[key]}
-              options={[
-                { value: "YES", label: "Happening now" },
-                { value: "PAST", label: "Happened before" },
-                { value: "NO", label: "No" },
-                { value: "NOT_SURE", label: "Not sure" },
-              ]}
-              error={formError}
-              errorId="step-error"
-              onChange={(value) => {
-                const answers: AssessmentDraft["emergencyCheck"] = { ...draft.emergencyCheck, [key]: value as AssessmentDraft["emergencyCheck"][typeof key] };
-                if (value === "YES") void showEmergency(answers);
-                else updateDraft({ emergencyCheck: answers });
-              }}
-            />
-          ))}
-        </div>
+        <>
+          <p className={styles.fieldLabel}>Choose all that apply.</p>
+          <ToggleCards
+            label="Warning signs happening right now"
+            options={chips}
+            selected={[...selected, ...(isNone ? ["NONE"] : []), ...(isNotSure ? ["NOT_SURE"] : [])]}
+            onToggle={(value) => {
+              if (value === "NONE" || value === "NOT_SURE") chooseWarningStatus(value);
+              else toggleWarning(value as EmergencyFlag);
+            }}
+          />
+          {(selected.length > 0 || isNone) && (
+            <div className={styles.historyQuestion}>
+              <ChoiceCards
+                name="warning-history"
+                legend="Has any happened before, but not right now?"
+                value={draft.warningHistoryAnswer}
+                options={yesNoNotSure}
+                onSelect={setWarningHistory}
+              />
+            </div>
+          )}
+        </>
       );
     }
-    if (currentStep === "consent") {
+    if (screen === "consent") {
       return (
-        <fieldset className={styles.questionGroup} aria-describedby={formError ? "step-error" : "assessment-consent-help"}>
-          <legend>Assessment consent</legend>
-          <p className={styles.questionHelp} id="assessment-consent-help">
-            I agree to the processing and secure storage of these health answers for this assessment and a clinician handoff. I understand Scanfiti provides guidance, not a diagnosis. If answering for someone under 16, I will also confirm parent or guardian consent.
-          </p>
-          <label className={`${styles.choice} ${styles.choiceWide}`} htmlFor="assessment-consent">
+        <div className={styles.consentBox}>
+          <p>Scanfiti provides general guidance to help organize a conversation with a clinician. It does not provide a diagnosis or a scan order.</p>
+          <label className={styles.consentChoice}>
             <input
-              id="assessment-consent"
               type="checkbox"
               checked={draft.consentAccepted}
-              aria-describedby={formError ? "step-error" : "assessment-consent-help"}
               aria-invalid={formError || undefined}
-              onChange={(event) => updateDraft({ consentAccepted: event.target.checked, consentToken: null })}
+              onChange={(event) => updateDraft((current) => ({ ...current, consentAccepted: event.target.checked, consentToken: null }))}
             />
-            <span>I agree and want to continue</span>
+            <span>I agree to continue and have my answers processed for this assessment.</span>
           </label>
           <p className={styles.fieldHint}>Consent version {ASSESSMENT_CONSENT_VERSION} is recorded with the server time.</p>
-        </fieldset>
-      );
-    }
-    if (currentStep === "subject") {
-      return makeRadio("subject", "Who are you answering for?", draft.profile.subject, subjectOptions, (value) => updateProfile({ subject: value as AssessmentDraft["profile"]["subject"] }));
-    }
-    if (currentStep === "age") {
-      return (
-        <div>
-          <label className={styles.inputLabel} htmlFor="assessment-age">
-            Age in years
-            <input
-              className={styles.numberInput}
-              id="assessment-age"
-              name="ageYears"
-              type="number"
-              min={0}
-              max={120}
-              inputMode="numeric"
-              value={typeof draft.profile.ageYears === "number" ? draft.profile.ageYears : ""}
-              aria-describedby={formError ? "step-error age-help" : "age-help"}
-              aria-invalid={formError || undefined}
-              onChange={(event) => updateProfile({ ageYears: event.target.value === "" ? undefined : Number(event.target.value) })}
-            />
-            <span className={styles.fieldHint} id="age-help">Enter a whole number from 0 to 120.</span>
-          </label>
-          <div className={styles.choiceList}>
-            <label className={styles.choice} htmlFor="age-not-sure">
-              <input id="age-not-sure" name="age-not-sure" type="checkbox" checked={draft.profile.ageYears === "NOT_SURE"} aria-describedby={formError ? "step-error" : undefined} onChange={(event) => updateProfile({ ageYears: event.target.checked ? "NOT_SURE" : undefined })} />
-              <span>Not sure</span>
-            </label>
-          </div>
         </div>
       );
     }
-    if (currentStep === "guardian-consent") {
+    if (screen === "subject") {
+      return <ChoiceCards name="subject" legend="Choose one" value={draft.profile.subject} options={subjectOptions} onSelect={(value) => answerAndAdvance((current) => ({ ...current, profile: { ...current.profile, subject: value as AssessmentDraft["profile"]["subject"] } }))} />;
+    }
+    if (screen === "age") {
+      const age = typeof draft.profile.ageYears === "number" ? draft.profile.ageYears : 0;
       return (
-        <label className={`${styles.choice} ${styles.choiceWide}`} htmlFor="guardian-consent">
-          <input id="guardian-consent" type="checkbox" checked={draft.profile.guardianConsent === true} aria-describedby={formError ? "step-error" : undefined} onChange={(event) => updateProfile({ guardianConsent: event.target.checked })} />
+        <div className={styles.ageControl}>
+          <label className={styles.fieldLabel} htmlFor="assessment-age">Age in years</label>
+          <div className={styles.stepper}>
+            <button type="button" aria-label="Decrease age" onClick={() => updateProfile({ ageYears: Math.max(0, age - 1) })}><Minus size={18} aria-hidden="true" /></button>
+            <input
+              id="assessment-age"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={120}
+              value={typeof draft.profile.ageYears === "number" ? draft.profile.ageYears : ""}
+              onChange={(event) => updateProfile({ ageYears: event.target.value === "" ? undefined : Number(event.target.value) })}
+            />
+            <button type="button" aria-label="Increase age" onClick={() => updateProfile({ ageYears: Math.min(120, age + 1) })}><Plus size={18} aria-hidden="true" /></button>
+          </div>
+          <button
+            className={styles.notSureButton}
+            type="button"
+            aria-pressed={draft.profile.ageYears === "NOT_SURE"}
+            onClick={() => answerAndAdvance((current) => ({ ...current, profile: { ...current.profile, ageYears: "NOT_SURE" } }))}
+          >Not sure</button>
+          <p className={styles.fieldHint}>Enter a whole number from 0 to 120.</p>
+        </div>
+      );
+    }
+    if (screen === "guardian-consent") {
+      return (
+        <label className={styles.consentChoice}>
+          <input type="checkbox" checked={draft.profile.guardianConsent === true} onChange={(event) => updateProfile({ guardianConsent: event.target.checked })} />
           <span>I am the parent or guardian and confirm I can provide this person’s answers.</span>
         </label>
       );
     }
-    if (currentStep === "sex") {
-      return makeRadio("assessment-sex", "Choose one answer", draft.profile.sex, sexOptions, (value) => updateProfile({ sex: value as AssessmentDraft["profile"]["sex"], pregnancy: undefined }));
+    if (screen === "sex") {
+      return <ChoiceCards name="assessment-sex" legend="Choose one" value={draft.profile.sex} options={sexOptions} onSelect={(value) => answerAndAdvance((current) => ({ ...current, profile: { ...current.profile, sex: value as AssessmentDraft["profile"]["sex"], pregnancy: undefined } }))} />;
     }
-    if (currentStep === "pregnancy") {
-      return makeRadio("pregnancy", "Could they be pregnant?", draft.profile.pregnancy, pregnancyOptions, (value) => updateProfile({ pregnancy: value as AssessmentDraft["profile"]["pregnancy"] }));
+    if (screen === "pregnancy") {
+      return <ChoiceCards name="pregnancy" legend="Choose one" value={draft.profile.pregnancy} options={yesNoNotSure} onSelect={(value) => answerAndAdvance((current) => ({ ...current, profile: { ...current.profile, pregnancy: value as AssessmentDraft["profile"]["pregnancy"] } }))} />;
     }
-    if (currentStep === "body-region") {
-      const currentView: BodyView = draft.mapView;
-      const selectRegion = (region: BodyRegion, side: AssessmentInput["bodyRegion"]["side"], view: "FRONT" | "BACK") => {
-        const subregions = bodySubregions[region];
-        const general = subregions.find((item) => item.key === "GENERAL")?.key ?? subregions[0]?.key ?? "OTHER";
-        updateDraft({ mapView: view, bodyRegion: { region, subregion: general, side, view } });
-      };
+    if (screen === "breastfeeding") {
+      return <ChoiceCards name="breastfeeding" legend="Choose one" value={draft.safetyScreen.breastfeeding} options={yesNoNotSure} onSelect={(value) => answerAndAdvance((current) => ({ ...current, safetyScreen: { ...current.safetyScreen, breastfeeding: value as AssessmentDraft["safetyScreen"]["breastfeeding"] } }))} />;
+    }
+    if (screen === "body-region") {
+      const region = draft.bodyRegion?.region;
+      const limbRegion = region === "UPPER_LIMB" || region === "LOWER_LIMB";
+      const mapView: BodyView = draft.mapView;
       return (
         <>
           <BodyMap
-            view={currentView}
-            selectedRegion={draft.bodyRegion?.region}
+            view={mapView}
+            selectedRegion={region}
             selectedSide={draft.bodyRegion?.side}
-            onViewChange={(view) => updateDraft({ mapView: view, ...(draft.bodyRegion ? { bodyRegion: { ...draft.bodyRegion, view } } : {}) })}
+            onViewChange={(view) => updateDraft((current) => ({
+              ...current,
+              mapView: view,
+              ...(current.bodyRegion ? { bodyRegion: { ...current.bodyRegion, view } } : {}),
+            }))}
             onSelect={selectRegion}
           />
-          <fieldset className={styles.questionGroup}>
-            <legend>Choose from a list</legend>
-            <div className={styles.regionList}>
-              {bodyRegions.map((item) => {
-                const isSelected = draft.bodyRegion?.region === item.key;
-                return (
-                  <button
-                    type="button"
-                    aria-pressed={isSelected}
-                    key={item.key}
-                    onClick={() => selectRegion(item.key, "NOT_SURE", currentView)}
-                  >{item.label}</button>
-                );
-              })}
+          <fieldset className={styles.choiceFieldset}>
+            <legend>Or choose from the list</legend>
+            <div className={styles.regionGrid} role="group" aria-label="Body areas">
+              {bodyRegions.map((item) => (
+                <button
+                  type="button"
+                  className={styles.regionChoice}
+                  aria-pressed={region === item.key}
+                  key={item.key}
+                  onClick={() => selectRegion(item.key, item.key === "UPPER_LIMB" || item.key === "LOWER_LIMB" ? "NOT_SURE" : "MIDLINE", mapView)}
+                >{item.label}</button>
+              ))}
             </div>
           </fieldset>
+          {region && (
+            <label className={styles.fieldLabel} htmlFor="assessment-subregion">
+              Choose a closer area
+              <select
+                id="assessment-subregion"
+                className={styles.selectInput}
+                value={draft.bodyRegion?.subregion ?? ""}
+                onChange={(event) => updateDraft((current) => current.bodyRegion ? { ...current, bodyRegion: { ...current.bodyRegion, subregion: event.target.value as AssessmentInput["bodyRegion"]["subregion"] } } : current)}
+              >
+                <option value="" disabled>Choose an area</option>
+                {bodySubregions[region].map((item) => <option value={item.key} key={item.key}>{item.label}</option>)}
+              </select>
+            </label>
+          )}
+          {limbRegion && (
+            <ChoiceCards
+              name="body-side"
+              legend="Which side?"
+              value={draft.bodyRegion?.side}
+              options={[
+                { value: "LEFT", label: "Left", icon: <ArrowLeft size={19} aria-hidden="true" /> },
+                { value: "RIGHT", label: "Right", icon: <ArrowRight size={19} aria-hidden="true" /> },
+                { value: "BOTH", label: "Both", icon: <UsersRound size={19} aria-hidden="true" /> },
+                { value: "NOT_SURE", label: "Not sure", icon: <CircleHelp size={19} aria-hidden="true" /> },
+              ]}
+              onSelect={(side) => updateDraft((current) => current.bodyRegion ? { ...current, bodyRegion: { ...current.bodyRegion, side: side as AssessmentInput["bodyRegion"]["side"] } } : current)}
+            />
+          )}
         </>
       );
     }
-    if (currentStep === "body-subregion") {
-      const region = draft.bodyRegion?.region ?? "OTHER";
-      const options = bodySubregions[region].map(({ key, label }) => ({ value: key, label }));
-      options.push({ value: "NOT_SURE", label: "Not sure" });
-      return makeRadio("body-subregion", "Choose the closest part", draft.bodyRegion?.subregion, options, (value) => {
-        if (draft.bodyRegion) updateDraft({ bodyRegion: { ...draft.bodyRegion, subregion: value as BodySubregion } });
-      });
+    if (screen === "onset") {
+      return <ChoiceCards name="symptom-onset" legend="Choose one" value={draft.symptomInterview.onset} options={onsetOptions} onSelect={(value) => answerAndAdvance((current) => ({ ...current, symptomInterview: { ...current.symptomInterview, onset: value as AssessmentInput["symptomInterview"]["onset"] } }))} />;
     }
-    if (currentStep === "onset") {
-      return makeRadio("onset", "How did it start?", draft.symptomInterview.onset, onsetOptions, (value) => updateSymptoms({ onset: value as AssessmentDraft["symptomInterview"]["onset"] }));
+    if (screen === "duration") {
+      const enumValue: Record<string, AssessmentInput["symptomInterview"]["duration"]> = {
+        UNDER_3_DAYS: "ONE_TO_THREE_DAYS",
+        THREE_DAYS_TO_TWO_WEEKS: "ONE_TO_FOUR_WEEKS",
+        TWO_TO_SIX_WEEKS: "MORE_THAN_FOUR_WEEKS",
+        OVER_SIX_WEEKS: "MORE_THAN_FOUR_WEEKS",
+      };
+      return <ChoiceCards name="symptom-duration" legend="Choose one" value={draft.symptomInterview.durationRange} options={durationOptions} onSelect={(value) => answerAndAdvance((current) => ({ ...current, symptomInterview: { ...current.symptomInterview, durationRange: value as AssessmentDraft["symptomInterview"]["durationRange"], duration: enumValue[value] } }))} />;
     }
-    if (currentStep === "duration") {
-      return makeRadio("duration", "Choose a time period", draft.symptomInterview.duration, durationOptions, (value) => updateSymptoms({ duration: value as AssessmentDraft["symptomInterview"]["duration"] }));
-    }
-    if (currentStep === "severity") {
-      const options = [...Array.from({ length: 10 }, (_, index) => ({ value: String(index + 1), label: String(index + 1) })), { value: "NOT_SURE", label: "Not sure" }];
-      return makeRadio("severity", "Select a number", draft.symptomInterview.severity, options, (value) => updateSymptoms({ severity: value === "NOT_SURE" ? "NOT_SURE" : Number(value) }));
-    }
-    if (currentStep === "character") {
-      return makeMulti("character", "Choose any that fit", draft.symptomInterview.character, symptomCharacters, (values) => updateSymptoms({ character: values as AssessmentInput["symptomInterview"]["character"] }), "Not sure must be selected by itself.");
-    }
-    if (currentStep === "better-by" || currentStep === "worse-by") {
-      const key = currentStep === "better-by" ? "betterBy" : "worseBy";
-      const values = draft.symptomInterview[key];
-      return makeMulti(key, "Choose any that fit", values, symptomFactors, (selected) => updateSymptoms({ [key]: selected as AssessmentInput["symptomInterview"][typeof key] }), "Nothing noticed and Not sure must be selected by themselves.");
-    }
-    if (currentStep.startsWith("followup:")) {
-      const key = currentStep.slice("followup:".length) as keyof RegionFollowUps;
-      const question = followUpQuestions[draft.bodyRegion?.region ?? "OTHER"]?.find((item) => item.key === key);
-      return makeRadio(`followup-${key}`, "Choose one answer", draft.regionFollowUps[key], yesNoOptions, (value) => updateDraft({ regionFollowUps: { ...draft.regionFollowUps, [key]: value as AssessmentDraft["regionFollowUps"][typeof key] } }), question?.label);
-    }
-    if (currentStep === "cancer-history") {
-      return makeRadio("cancer-history", "Has this person ever been told they have cancer?", draft.symptomInterview.cancerHistory, yesNoOptions, (value) => updateSymptoms({ cancerHistory: value as AssessmentDraft["symptomInterview"]["cancerHistory"] }));
-    }
-    if (currentStep === "chief-complaint") {
+    if (screen === "severity") {
+      const options = Array.from({ length: 10 }, (_, index) => ({ value: String(index + 1), label: String(index + 1), icon: <Activity size={17} aria-hidden="true" /> }));
       return (
-        <label className={styles.inputLabel} htmlFor="clinician-note">
-          Optional note, up to 500 characters
-          <textarea className={styles.textArea} id="clinician-note" name="chiefComplaint" maxLength={500} value={draft.symptomInterview.chiefComplaint} aria-describedby="clinician-note-help" onChange={(event) => updateSymptoms({ chiefComplaint: event.target.value.slice(0, 500) })} />
-          <span className={styles.fieldHint} id="clinician-note-help">Stored encrypted for clinician review only. It is not used by triage rules and is not sent to an AI service. {draft.symptomInterview.chiefComplaint.length}/500</span>
-        </label>
+        <>
+          <ChoiceCards
+            name="severity"
+            legend="Choose a number from 1 to 10"
+            value={draft.symptomInterview.severity}
+            options={options}
+            onSelect={(value) => answerAndAdvance((current) => ({ ...current, symptomInterview: { ...current.symptomInterview, severity: Number(value) } }))}
+          />
+          <div className={styles.severityScale} aria-hidden="true"><span>Mild</span><span>Moderate</span><span>Severe</span></div>
+        </>
       );
     }
-    if (currentStep.startsWith("safety:")) {
-      const key = currentStep.slice("safety:".length) as keyof SafetyScreen;
-      const question = safetyQuestions.find((item) => item.key === key);
-      if (!question) return null;
-      const groupQuestions = safetyQuestions.filter((item) => item.group === question.group);
-      if (groupQuestions[0]?.key !== key) return null;
-      const selectedKeys = groupQuestions.filter((item) => draft.safetyScreen[item.key] === "YES").map((item) => item.key);
-      const hasUnknown = groupQuestions.some((item) => draft.safetyScreen[item.key] === "NOT_SURE");
-      const allNo = groupQuestions.every((item) => draft.safetyScreen[item.key] === "NO");
-      const values = hasUnknown ? ["NOT_SURE"] : allNo ? ["NONE"] : selectedKeys;
-      const options = [
-        ...groupQuestions.map((item) => ({ value: item.key, label: item.label })),
-        { value: "NONE", label: "None of these" },
-        { value: "NOT_SURE", label: "Not sure" },
+    if (screen.startsWith("followup:")) {
+      const key = screen.slice("followup:".length) as keyof RegionFollowUps;
+      return (
+        <ChoiceCards
+          name={"followup-" + key}
+          legend="Choose one"
+          value={draft.regionFollowUps[key]}
+          options={yesNoNotSure}
+          onSelect={(value) => answerAndAdvance((current) => ({ ...current, regionFollowUps: { ...current.regionFollowUps, [key]: value as AssessmentDraft["regionFollowUps"][typeof key] } }))}
+        />
+      );
+    }
+    if (screen === "safety") {
+      const selected = safetyGroups.filter((group) => group.keys.some((key) => draft.safetyScreen[key] === "YES")).map((group) => group.id);
+      const uncertain = allSafetyKeys.length > 0 && allSafetyKeys.every((key) => draft.safetyScreen[key] === "NOT_SURE");
+      const answeredNone = allSafetyKeys.length > 0 && allSafetyKeys.every((key) => draft.safetyScreen[key] === "NO");
+      const options: ToggleOption[] = [
+        ...safetyGroups.map((group) => ({ value: group.id, label: group.label, icon: group.icon })),
+        { value: "NONE", label: "None of these", icon: <ShieldCheck size={19} aria-hidden="true" /> },
+        { value: "NOT_SURE", label: "I’m not sure", icon: <CircleHelp size={19} aria-hidden="true" /> },
       ];
       return (
-        <MultiChoiceGroup
-          name={`safety-${question.group}`}
-          legend="Select any that apply"
-          values={values}
+        <ToggleCards
+          label="Health and scan-safety details"
           options={options}
-          error={formError}
-          errorId="step-error"
-          help="Choose None of these if no item applies. Choose Not sure if you are uncertain."
-          onChange={(selected) => {
-            const next: AssessmentDraft["safetyScreen"] = { ...draft.safetyScreen };
-            for (const item of groupQuestions) next[item.key] = selected.includes("NOT_SURE") ? "NOT_SURE" : selected.includes("NONE") ? "NO" : selected.includes(item.key) ? "YES" : "NO";
-            updateDraft({ safetyScreen: next });
+          selected={[...selected, ...(answeredNone ? ["NONE"] : []), ...(uncertain ? ["NOT_SURE"] : [])]}
+          onToggle={(value) => {
+            if (value === "NONE" || value === "NOT_SURE") chooseSafetyStatus(value);
+            else toggleSafety(value);
           }}
         />
       );
     }
-    if (currentStep === "previous-imaging") {
-      return makeRadio("previous-imaging", "Has there been previous imaging for these symptoms?", draft.previousImaging.hasPreviousImaging, yesNoOptions, (value) => updateDraft({ previousImaging: { ...draft.previousImaging, hasPreviousImaging: value as AssessmentInput["previousImaging"]["hasPreviousImaging"], type: undefined, approxDate: undefined, reportExists: undefined } }));
+    if (screen === "previous-imaging") {
+      return <ChoiceCards name="previous-imaging" legend="Choose one" value={draft.previousImaging.hasPreviousImaging} options={yesNoNotSure} onSelect={(value) => answerAndAdvance((current) => ({ ...current, previousImaging: { ...current.previousImaging, hasPreviousImaging: value as AssessmentInput["previousImaging"]["hasPreviousImaging"], type: undefined, approxDate: undefined, reportExists: undefined } }))} />;
     }
-    if (currentStep === "previous-imaging-type") {
-      return makeRadio("previous-imaging-type", "Choose the scan type", draft.previousImaging.type, previousTypeOptions, (value) => updateDraft({ previousImaging: { ...draft.previousImaging, type: value as AssessmentInput["previousImaging"]["type"] } }));
+    if (screen === "previous-imaging-type") {
+      const options: ChoiceOption[] = [
+        { value: "XRAY", label: "X-ray", icon: <ScanLine size={19} aria-hidden="true" /> },
+        { value: "ULTRASOUND", label: "Ultrasound", icon: <Activity size={19} aria-hidden="true" /> },
+        { value: "CT", label: "CT", icon: <ScanLine size={19} aria-hidden="true" /> },
+        { value: "MRI", label: "MRI", icon: <ScanLine size={19} aria-hidden="true" /> },
+        { value: "OTHER", label: "Not sure / another type", icon: <CircleHelp size={19} aria-hidden="true" /> },
+      ];
+      return <ChoiceCards name="previous-imaging-type" legend="Choose one" value={draft.previousImaging.type} options={options} onSelect={(value) => answerAndAdvance((current) => ({ ...current, previousImaging: { ...current.previousImaging, type: value as AssessmentInput["previousImaging"]["type"] } }))} />;
     }
-    if (currentStep === "previous-imaging-date") {
-      return makeRadio("previous-imaging-date", "Choose an approximate time", draft.previousImaging.approxDate, previousDateOptions, (value) => updateDraft({ previousImaging: { ...draft.previousImaging, approxDate: value as AssessmentInput["previousImaging"]["approxDate"] } }));
-    }
-    if (currentStep === "previous-imaging-report") {
-      return makeRadio("previous-imaging-report", "Choose one answer", draft.previousImaging.reportExists, yesNoOptions, (value) => updateDraft({ previousImaging: { ...draft.previousImaging, reportExists: value as AssessmentInput["previousImaging"]["reportExists"] } }));
-    }
-    if (currentStep === "review") {
-      return <ReviewSummary draft={draft} />;
-    }
-    return null;
+    return (
+      <label className={styles.fieldLabel} htmlFor="clinician-note">
+        Optional note
+        <textarea
+          id="clinician-note"
+          className={styles.textArea}
+          maxLength={500}
+          rows={5}
+          value={draft.symptomInterview.chiefComplaint}
+          onChange={(event) => updateSymptoms({ chiefComplaint: event.target.value.slice(0, 500) })}
+        />
+        <span className={styles.fieldHint}>{draft.symptomInterview.chiefComplaint.length} of 500 characters</span>
+      </label>
+    );
   }
 
-  if (emergency) return <EmergencyScreen onRestart={restartAssessment} />;
-  if (result) return <AssessmentResultView result={result} />;
+  if (!restored) return <p className={styles.loading} role="status">Preparing your questions…</p>;
+  if (result) return <AssessmentResultView response={result} reduceMotion={Boolean(reduceMotion)} />;
 
-  const progress = Math.round(((safeIndex + 1) / stepGroups.length) * 100);
-  return (
-    <section className={styles.stepCard} aria-labelledby="assessment-step-title">
-      <div className={styles.stepHeader}>
-        <p className={styles.stepCount}>Guided assessment</p>
-        <h1 id="assessment-step-title" ref={headingRef} tabIndex={-1}>{heading.title}</h1>
-        <p>{heading.description}</p>
-      </div>
-      <div className={styles.progressTrack} role="progressbar" aria-label="Assessment progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
-        <div className={styles.progressValue} style={{ width: `${progress}%` }} />
-      </div>
-      <p className={styles.progressText} aria-live="polite">Step {safeIndex + 1} of {stepGroups.length}</p>
-      {storageUnavailable && <p className={styles.fieldHint} role="status">This browser could not save your progress. Keep this tab open to continue.</p>}
-      <form onSubmit={(event) => void onSubmit(event)} noValidate>
-        <div className={styles.groupedSteps}>
-          {currentSteps.map((step) => <div key={step}>{renderStep(step)}</div>)}
-        </div>
-        {formError && <p className={styles.errorText} id="step-error" role="alert">Choose an answer, or Not sure where it is offered, before continuing.</p>}
-        {pageError && <p className={styles.errorText} role="alert">{pageError}</p>}
-        <div className={styles.stepNav}>
-          <button type="button" onClick={goBack} disabled={safeIndex === 0 || submitting || consentBusy}>
-            <ArrowLeft size={16} aria-hidden="true" /> Back
-          </button>
-          <button type="submit" disabled={submitting || consentBusy}>
-            {submitting ? "Saving…" : consentBusy ? "Recording consent…" : currentSteps.includes("review") ? "Get assessment result" : "Continue"}
-            {!submitting && !consentBusy && <ArrowRight size={16} aria-hidden="true" />}
-          </button>
-        </div>
-      </form>
-      <p className={styles.reviewNotice}>This is triage guidance, not a diagnosis. If your symptoms are urgent or worsening, contact a clinician or emergency service.</p>
-    </section>
-  );
-}
+  const progress = Math.round(((safeIndex + 1) / screens.length) * 100);
+  const variants = reduceMotion ? reducedVariants : {
+    enter: (flowDirection: number) => ({ opacity: 0, x: flowDirection > 0 ? 36 : -36 }),
+    center: { opacity: 1, x: 0 },
+    exit: (flowDirection: number) => ({ opacity: 0, x: flowDirection > 0 ? -36 : 36 }),
+  };
 
-function ReviewSummary({ draft }: { draft: AssessmentDraft }) {
-  const region = draft.bodyRegion;
-  const regionLabel = bodyRegions.find((item) => item.key === region?.region)?.label ?? "Not selected";
-  const subregionLabel = region ? bodySubregions[region.region].find((item) => item.key === region.subregion)?.label : undefined;
-  const flags = safetyQuestions.filter(({ key }) => draft.safetyScreen[key] !== "NO").length;
-  const pastUrgentSymptoms = emergencyQuestions.filter(({ key }) => draft.emergencyCheck[key] === "PAST" || draft.emergencyCheck[key] === "NOT_SURE");
   return (
-    <div className={styles.reviewSummary} aria-label="Assessment answer summary">
-      <section><h2>Person</h2><p>{labelFor(draft.profile.subject)} · {labelFor(draft.profile.ageYears)} years · {labelFor(draft.profile.sex)}</p></section>
-      <section><h2>Area</h2><p>{regionLabel} · {subregionLabel ?? "Not selected"}</p></section>
-      <section><h2>Symptoms</h2><p>{labelFor(draft.symptomInterview.onset)} · {labelFor(draft.symptomInterview.duration)} · severity {labelFor(draft.symptomInterview.severity)}</p></section>
-      <section><h2>Safety and previous imaging</h2><p>{flags} safety answers need attention or are not sure · previous imaging: {labelFor(draft.previousImaging.hasPreviousImaging)}</p></section>
-      {pastUrgentSymptoms.length > 0 && <section><h2>Previous or uncertain warning signs</h2><p>{pastUrgentSymptoms.map(({ label }) => label).join("; ")} — tell the clinician when this happened and whether it has changed. If one is happening now, stop and get urgent help.</p></section>}
-      {draft.symptomInterview.chiefComplaint && <section><h2>Clinician note</h2><p>{draft.symptomInterview.chiefComplaint}</p></section>}
-      <section className={styles.modalityQuestionnaire} aria-labelledby="modality-questionnaire-title">
-        <h2 id="modality-questionnaire-title">Assessment questions by modality (draft)</h2>
-        <p>These pathways reuse your symptom answers and add modality-specific safety checks. The current draft formats a possible examination from the area you selected; a clinician must decide whether imaging is needed and confirm the exact exam.</p>
-        <div className={styles.modalityQuestionnaireList}>
-          {(["XRAY", "ULTRASOUND", "CT", "MRI"] as const).map((modality) => (
-            <details className={styles.modalityQuestionnaireItem} key={modality}>
-              <summary>{labelFor(modality)} questions</summary>
-              <dl>
-                {modalityQuestionAnswers(draft, modality).map(({ question, answer }, index) => (
-                  <div key={`${modality}-${index}`}><dt>{question}</dt><dd>{answer}</dd></div>
-                ))}
-              </dl>
-            </details>
-          ))}
+    <div className={styles.wizard}>
+      {urgent && (
+        <div className={styles.urgentBanner} role="status" aria-live="polite" aria-atomic="true">
+          <Siren size={21} aria-hidden="true" />
+          <p>Some of your answers need urgent attention. Call 999 / 112 or go to the nearest emergency department now. You can keep answering, but do not wait for the result.</p>
+          <a href="tel:999">Call 999</a>
         </div>
-      </section>
-      <p className={styles.reviewNotice}>The server checks these answers and computes the result. The note for the clinician is excluded from the triage input.</p>
+      )}
+      <AnimatePresence mode="wait" custom={direction} initial={false}>
+        {reviewing ? (
+          <motion.section
+            key="reviewing"
+            className={styles.questionCard}
+            initial={reduceMotion ? false : "enter"}
+            animate="center"
+            exit="exit"
+            custom={direction}
+            variants={variants}
+            transition={{ duration: reduceMotion ? 0 : 0.24, ease: "easeOut" }}
+            aria-labelledby="assessment-review-title"
+          >
+            <div className={styles.reviewingPanel} role="status" aria-live="polite">
+              <div className={styles.scanGraphic} aria-hidden="true"><ScanLine size={27} /><span /></div>
+              <h1 id="assessment-review-title" ref={headingRef} tabIndex={-1}>Reviewing your answers</h1>
+              <p>Putting your answers together for a clinician conversation.</p>
+            </div>
+            <div className={styles.stepNavigation}>
+              <button type="button" className={styles.backButton} onClick={goBack}><ArrowLeft size={17} aria-hidden="true" /> Back</button>
+              <span className={styles.savingText}>{submitting ? "Preparing your guidance…" : "One moment…"}</span>
+            </div>
+          </motion.section>
+        ) : (
+          <motion.section
+            key={currentScreen}
+            className={styles.questionCard}
+            initial={reduceMotion ? false : "enter"}
+            animate="center"
+            exit="exit"
+            custom={direction}
+            variants={variants}
+            transition={{ duration: reduceMotion ? 0 : 0.24, ease: "easeOut" }}
+            aria-labelledby="assessment-step-title"
+          >
+            <div className={styles.progressHead}>
+              <span>Guided assessment</span>
+              <span>Step {safeIndex + 1} of {screens.length}</span>
+            </div>
+            <div className={styles.progressTrack} role="progressbar" aria-label="Assessment progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+              <motion.div className={styles.progressValue} initial={false} animate={{ width: progress + "%" }} transition={{ duration: reduceMotion ? 0 : 0.28 }} />
+            </div>
+            <div className={styles.questionHeading} aria-live="polite" aria-atomic="true">
+              <h1 id="assessment-step-title" ref={headingRef} tabIndex={-1}>{copy.title}</h1>
+              <p>{copy.note}</p>
+            </div>
+            {storageUnavailable && <p className={styles.fieldHint} role="status">This browser could not save your progress. Keep this tab open to continue.</p>}
+            <form onSubmit={(event) => void onSubmit(event)} noValidate>
+              <div className={styles.questionContent}>{renderScreen(currentScreen)}</div>
+              {formError && <p className={styles.errorText} role="alert">Choose an answer before continuing.</p>}
+              {pageError && <p className={styles.errorText} role="alert">{pageError}</p>}
+              <div className={styles.stepNavigation}>
+                <button type="button" className={styles.backButton} onClick={goBack} disabled={safeIndex === 0 || submitting || consentBusy}>
+                  <ArrowLeft size={17} aria-hidden="true" /> Back
+                </button>
+                <button type="submit" className={styles.continueButton} disabled={submitting || consentBusy}>
+                  {consentBusy ? "Recording consent…" : currentScreen === "note" ? "Get guidance" : "Continue"}
+                  {!consentBusy && <ArrowRight size={17} aria-hidden="true" />}
+                </button>
+              </div>
+            </form>
+            <p className={styles.guidanceNote}>This is triage guidance, not a diagnosis. If symptoms are urgent or worsening, contact a clinician or emergency service.</p>
+          </motion.section>
+        )}
+      </AnimatePresence>
     </div>
-  );
-}
-
-function EmergencyScreen({ onRestart }: { onRestart(): void }) {
-  return (
-    <section className={styles.emergencyCard} aria-labelledby="assessment-emergency-title" aria-live="assertive">
-      <span className={styles.emergencyIcon}><AlertTriangle size={22} aria-hidden="true" /></span>
-      <p className="eyebrow eyebrow-dark">Urgent next step</p>
-      <h1 id="assessment-emergency-title" tabIndex={-1}>Please get emergency help now.</h1>
-      <div className={styles.emergencyAction}>Call 999 / 112 or go to the nearest emergency department now.</div>
-      <p>No scan is suggested here. Please stop this assessment and seek urgent help.</p>
-      <p>If possible, ask someone nearby to stay with you and help contact emergency services.</p>
-      <p>If you selected “Yes” by mistake, you can restart the assessment.</p>
-      <button type="button" className={styles.actionLink} onClick={onRestart}>Restart assessment</button>
-    </section>
   );
 }
 
@@ -794,40 +895,116 @@ const outcomeLabels: Record<Outcome, string> = {
 };
 
 function levelIcon(level: SafetyFlagLevel) {
-  if (level === "BLOCK") return <Ban size={16} aria-hidden="true" />;
-  if (level === "REVIEW") return <ShieldAlert size={16} aria-hidden="true" />;
-  return <Info size={16} aria-hidden="true" />;
+  if (level === "BLOCK") return <ShieldAlert size={18} aria-hidden="true" />;
+  if (level === "REVIEW") return <Info size={18} aria-hidden="true" />;
+  return <CircleHelp size={18} aria-hidden="true" />;
 }
 
-function AssessmentResultView({ result: response }: { result: ApiSuccess }) {
+function AssessmentResultView({ response, reduceMotion }: { response: ApiSuccess; reduceMotion: boolean }) {
   const { result } = response;
+  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
+  const rankedOptions = [...result.options].sort((left, right) => left.rank - right.rank);
+  const primaryOption = rankedOptions[0];
+  const primaryChecklist = primaryOption
+    ? result.prepChecklists.find((checklist) => checklist.modality === primaryOption.modality)
+    : undefined;
+  const resultVariants = {
+    hidden: {},
+    visible: { transition: { staggerChildren: reduceMotion ? 0 : 0.08 } },
+  };
+  const itemVariants = reduceMotion
+    ? { hidden: { opacity: 1, y: 0 }, visible: { opacity: 1, y: 0 } }
+    : { hidden: { opacity: 0, y: 14 }, visible: { opacity: 1, y: 0 } };
+  const emergency = result.status === "EMERGENCY";
+
+  if (emergency) {
+    return (
+      <motion.article
+        className={styles.emergencyResult}
+        variants={resultVariants}
+        initial="hidden"
+        animate="visible"
+        aria-labelledby="assessment-result-title"
+      >
+        <motion.div variants={itemVariants} className={styles.emergencyResultIcon}><Siren size={25} aria-hidden="true" /></motion.div>
+        <motion.p variants={itemVariants} className={styles.resultEyebrow}>Urgent next step</motion.p>
+        <motion.h1 variants={itemVariants} id="assessment-result-title" tabIndex={-1}>Please get emergency help now.</motion.h1>
+        <motion.p variants={itemVariants} className={styles.emergencyMessage}>{result.message}</motion.p>
+        <motion.p variants={itemVariants}>No scan options are shown for these answers. Please contact emergency services or go to the nearest emergency department now.</motion.p>
+        <motion.a variants={itemVariants} className={styles.emergencyCall} href="tel:999">Call 999</motion.a>
+        <motion.section variants={itemVariants} className={styles.emergencyInfo} aria-labelledby="emergency-info-title">
+          <p className={styles.infoOnly}>For information only</p>
+          <h2 id="emergency-info-title">Imaging the emergency team may use for these symptoms</h2>
+          <p>Do not delay care to arrange a scan. The emergency team decides what is needed.</p>
+          {result.indicativeExaminations?.length ? (
+            <ul className={styles.indicativeList}>
+              {result.indicativeExaminations.map((item) => (
+                <li key={`${item.modality}-${item.examination}`}>
+                  <strong>{item.examination}</strong>
+                  <span>{item.reason}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </motion.section>
+        <motion.p variants={itemVariants} className={styles.resultDisclaimer}>This is a suggestion to discuss with a clinician, not a scan order. A licensed radiographer or doctor will confirm which scan, if any, is appropriate and safe for you.</motion.p>
+      </motion.article>
+    );
+  }
+
   return (
-    <article className={styles.resultCard} aria-labelledby="assessment-result-title">
-      <div className={styles.resultBanner} data-status={result.status}>
-        {result.status === "SUGGESTION" ? <ShieldCheck size={22} aria-hidden="true" /> : result.status === "NO_SAFE_SUGGESTION" ? <CircleHelp size={22} aria-hidden="true" /> : <CircleAlert size={22} aria-hidden="true" />}
-        <div><strong>{outcomeLabels[result.status]}</strong><p>{result.message}</p></div>
-      </div>
-      <h1 id="assessment-result-title">Options to discuss with a clinician</h1>
-
-      <section className={styles.resultSection} aria-labelledby="scan-options-title">
-        <h2 id="scan-options-title">Provisional examinations to discuss</h2>
-        {result.options.length ? result.options.map((option) => (
-          <div className={styles.scanOption} key={option.modality}>
-            <h3>{labelFor(option.modality)}</h3>
-            <p className={styles.modalityLabel}>Possible exam: {option.examination}</p>
-            <p>{option.reason}</p>
+    <motion.article
+      className={styles.resultCard}
+      variants={resultVariants}
+      initial="hidden"
+      animate="visible"
+      aria-labelledby="assessment-result-title"
+    >
+      {primaryOption ? (
+        <motion.section variants={itemVariants} className={styles.primaryExamCard} aria-labelledby="assessment-result-title">
+          <p className={styles.resultEyebrow}>Suggested examination to discuss with a clinician</p>
+          <h1 id="assessment-result-title" tabIndex={-1}>{primaryOption.examination}</h1>
+          <p>{primaryOption.reason}</p>
+          <div className={styles.examBadges}>
+            <span className={styles.radiationBadge} data-radiation={primaryOption.usesIonizingRadiation ? "yes" : "no"}>
+              {primaryOption.usesIonizingRadiation ? "Uses ionizing radiation" : "Does not use ionizing radiation"}
+            </span>
+            <span className={styles.outcomeBadge} data-status={result.status}>{outcomeLabels[result.status]}</span>
           </div>
-        )) : <p>No scan options are shown for these answers. A clinician can help discuss next steps.</p>}
-      </section>
+        </motion.section>
+      ) : (
+        <motion.section variants={itemVariants} className={styles.primaryExamCard} aria-labelledby="assessment-result-title">
+          <p className={styles.resultEyebrow}>{outcomeLabels[result.status]}</p>
+          <h1 id="assessment-result-title" tabIndex={-1}>{result.status === "NO_SAFE_SUGGESTION" ? "No scan can be named safely" : "Imaging may not be needed first"}</h1>
+          <p>{result.displayMessage}</p>
+        </motion.section>
+      )}
 
-      <section className={styles.resultSection} aria-labelledby="why-not-title">
-        <h2 id="why-not-title">Why not these?</h2>
+      <motion.div variants={itemVariants} className={styles.resultBanner} data-status={result.status}>
+        {result.status === "SUGGESTION" ? <ShieldCheck size={23} aria-hidden="true" /> : result.status === "NO_SAFE_SUGGESTION" ? <CircleHelp size={23} aria-hidden="true" /> : <Info size={23} aria-hidden="true" />}
+        <div><strong>{outcomeLabels[result.status]}</strong><p>{result.displayMessage}</p></div>
+      </motion.div>
+
+      <motion.section variants={itemVariants} className={styles.resultSection} aria-labelledby="other-options-title">
+        <h2 id="other-options-title">Other options</h2>
+        {rankedOptions.slice(1).length ? rankedOptions.slice(1).map((option) => (
+          <article className={styles.scanOption} key={option.modality}>
+            <span className={styles.optionRank}>Option {option.rank}</span>
+            <h3>{option.examination}</h3>
+            <p className={styles.modalityLabel}>{answerLabel(option.modality)}{option.usesIonizingRadiation ? " · Uses ionizing radiation" : " · Does not use ionizing radiation"}</p>
+            <p>{option.reason}</p>
+          </article>
+        )) : <p>{primaryOption ? "No other provisional examinations are listed." : "No examination options are listed for these answers."}</p>}
+      </motion.section>
+
+      <motion.details variants={itemVariants} className={styles.resultAccordion}>
+        <summary><span>Why not these?</span><ChevronDown size={18} aria-hidden="true" /></summary>
         {result.whyNot.length
-          ? <ul className={styles.whyNotList}>{result.whyNot.map((item) => <li key={item.modality}><strong>{labelFor(item.modality)}:</strong> {item.reason}</li>)}</ul>
+          ? <ul className={styles.whyNotList}>{result.whyNot.map((item) => <li key={item.modality}><strong>{answerLabel(item.modality)}:</strong> {item.reason}</li>)}</ul>
           : <p>No scan types were excluded by these answers.</p>}
-      </section>
+      </motion.details>
 
-      <section className={styles.resultSection} aria-labelledby="safety-flags-title">
+      <motion.section variants={itemVariants} className={styles.resultSection} aria-labelledby="safety-flags-title">
         <h2 id="safety-flags-title">Safety flags</h2>
         {result.safetyFlags.length
           ? <div className={styles.flagList}>{result.safetyFlags.map((flag) => (
@@ -836,33 +1013,38 @@ function AssessmentResultView({ result: response }: { result: ApiSuccess }) {
               <div><strong>{flag.label}</strong><p>{flag.detail}</p></div>
             </div>
           ))}</div>
-          : <p><CircleCheck size={15} aria-hidden="true" /> No safety flags were recorded from the answers provided. A clinician still needs to review whether imaging is appropriate.</p>}
-      </section>
+          : <p className={styles.noFlags}><ShieldCheck size={18} aria-hidden="true" /> No safety flags were recorded from the answers provided. A clinician still needs to review whether imaging is appropriate.</p>}
+      </motion.section>
 
-      <section className={styles.resultSection} aria-labelledby="prep-title">
+      <motion.section variants={itemVariants} className={styles.resultSection} aria-labelledby="prep-title">
         <h2 id="prep-title">Preparation checklist</h2>
-        {result.prepChecklists.length
-          ? result.prepChecklists.map((checklist) => (
-            <div className={styles.scanOption} key={checklist.modality}>
-              <h3>{labelFor(checklist.modality)}</h3>
-              <ul className={styles.checklist}>{checklist.items.map((item) => <li key={item}>{item}</li>)}</ul>
+        {primaryChecklist
+          ? <div className={styles.scanOption}>
+              <h3>{primaryOption?.examination}</h3>
+              <ul className={styles.checklist}>{primaryChecklist.items.map((item, index) => {
+                const id = primaryChecklist.modality + "-prep-" + index;
+                return (
+                  <li key={id}>
+                    <label><input type="checkbox" checked={checkedItems[id] ?? false} onChange={(event) => setCheckedItems((current) => ({ ...current, [id]: event.target.checked }))} /><span>{item}</span></label>
+                  </li>
+                );
+              })}</ul>
             </div>
-          ))
           : <p>Follow any instructions given by the clinician or imaging centre.</p>}
-      </section>
+      </motion.section>
 
-      <section className={styles.resultSection} aria-labelledby="next-steps-title">
-        <h2 id="next-steps-title">Next steps</h2>
-        <p>Contact Scanfiti to ask about consultation availability or participating centres.</p>
+      <motion.section variants={itemVariants} className={styles.resultSection} aria-labelledby="next-steps-title">
+        <h2 id="next-steps-title">What happens next</h2>
+        <p>A clinician confirms the right scan.</p>
         <div className={styles.actionLinks}>
           <Link href="/contact" className={styles.actionLink}>Book a consultation</Link>
-          <Link href="/contact" className={styles.actionLink}>Find a partner center</Link>
-          <button type="button" className={styles.actionLink} onClick={() => downloadAssessmentPdf(result, response.guestAssessmentId)}><Download size={16} aria-hidden="true" />Download summary PDF</button>
+          <span className={styles.actionSoon}>Find a partner center <small>Available soon</small></span>
+          <button type="button" className={styles.actionLink} onClick={() => downloadAssessmentPdf(result, response.guestAssessmentId)}><Download size={17} aria-hidden="true" />Download summary</button>
         </div>
-      </section>
+      </motion.section>
 
-      <p className={styles.resultId}>Private assessment reference: <code>{response.guestAssessmentId}</code>. <Link href={`/assessments/${encodeURIComponent(response.guestAssessmentId)}`}>Open saved result</Link>. Anyone with this reference can view the saved result, so keep it private.</p>
-      <p className={styles.resultDisclaimer}>This is a suggestion to discuss with a clinician, not a scan order. A licensed radiographer or doctor will confirm which scan, if any, is appropriate and safe for you.</p>
-    </article>
+      <motion.p variants={itemVariants} className={styles.resultId}>Private assessment reference: <code>{response.guestAssessmentId}</code>. <Link href={`/assessments/${encodeURIComponent(response.guestAssessmentId)}`}>Open saved result</Link>. Anyone with this reference can view the saved result, so keep it private.</motion.p>
+      <motion.p variants={itemVariants} className={styles.resultDisclaimer}>This is a suggestion to discuss with a clinician, not a scan order. A licensed radiographer or doctor will confirm which scan, if any, is appropriate and safe for you.</motion.p>
+    </motion.article>
   );
 }

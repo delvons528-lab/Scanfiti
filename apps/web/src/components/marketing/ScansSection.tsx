@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CircleDot, Plus } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight, CircleDot, Plus } from "lucide-react";
 import { siteCopy } from "@/lib/copy";
-import { SCAN_CLINICIAN_NOTE, scanDetails, type ScanId } from "@/lib/scans";
+import { scanDetails, type ScanId } from "@/lib/scans";
+import { Reveal, RevealGroup } from "@/components/marketing/Reveal";
 
 const scanIdsByName: Record<(typeof siteCopy.scans.items)[number]["name"], ScanId> = {
   "X-ray": "xray",
@@ -54,14 +56,14 @@ export function ScansSection() {
   return (
     <section className="section section-paper scans-section" id="scans" aria-labelledby="scans-title">
       <div className="page-container">
-        <div className="section-heading scans-heading">
+        <Reveal className="section-heading scans-heading">
           <div>
             <p className="eyebrow eyebrow-dark"><span className="eyebrow-line" />{siteCopy.scans.eyebrow}</p>
             <h2 id="scans-title">{siteCopy.scans.title}</h2>
           </div>
           <p className="section-intro">{siteCopy.scans.intro}</p>
-        </div>
-        <div className="scan-grid">
+        </Reveal>
+        <RevealGroup className="scan-grid" itemClassName="scan-reveal">
           {siteCopy.scans.items.map((scan) => {
             const scanId = scanIdsByName[scan.name];
             const details = scanDetails[scanId];
@@ -85,6 +87,9 @@ export function ScansSection() {
                 <p className="scan-good-for">{scan.goodFor}</p>
                 <div className={`radiation-pill radiation-${scan.radiationTone}`}><CircleDot size={13} aria-hidden="true" />{scan.radiation}</div>
                 <div className="scan-prep"><span>PREPARATION</span><p>{scan.prep}</p></div>
+                <Link className="scan-more-link" href={`/scans/${scanId}`}>
+                  More about {scan.name}<ArrowUpRight size={14} aria-hidden="true" />
+                </Link>
                 <div
                   aria-hidden={!isOpen}
                   aria-label={`${scan.name} details`}
@@ -108,14 +113,13 @@ export function ScansSection() {
                         <ul>{details.mayNotSuit.map((item) => <li key={item}>{item}</li>)}</ul>
                       </div>
                       <a className="scan-assessment-link" href={details.assessmentHref}>Start assessment</a>
-                      <p className="scan-details-clinician">{SCAN_CLINICIAN_NOTE}</p>
                     </div>
                   </div>
                 </div>
               </article>
             );
           })}
-        </div>
+        </RevealGroup>
         <p className="scan-clinician-line"><span className="clinician-spark">✳</span>{siteCopy.scans.clinicianLine}</p>
       </div>
     </section>

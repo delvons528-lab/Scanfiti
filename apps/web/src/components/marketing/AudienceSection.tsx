@@ -1,3 +1,5 @@
+import { Reveal } from "@/components/marketing/Reveal";
+
 const audiences = [
   "Patients",
   "Parents booking for children",
@@ -9,10 +11,10 @@ export function AudienceSection() {
   return (
     <section className="audience-section" aria-labelledby="audience-title">
       <div className="page-container audience-inner">
-        <h2 id="audience-title">Who it’s for</h2>
-        <ul className="audience-list">
+        <Reveal><h2 id="audience-title">Who it’s for</h2></Reveal>
+        <Reveal className="audience-reveal"><ul className="audience-list">
           {audiences.map((audience) => <li key={audience}>{audience}</li>)}
-        </ul>
+        </ul></Reveal>
       </div>
     </section>
   );

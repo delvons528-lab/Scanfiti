@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { consultationPriceLabel, formatPrice, pricing } from "@/lib/pricing";
 
 describe("pricing configuration", () => {
-  it("shows a confirmation message when a configured price is null", () => {
-    expect(pricing.consultationFromPriceMinor).toBeNull();
-    expect(consultationPriceLabel).toBe("Price to be confirmed");
+  it("uses the confirmed consultation price while keeping scan prices pending", () => {
+    expect(pricing.consultationPriceMinor).toBe(50_000);
+    expect(consultationPriceLabel).not.toBe("Price to be confirmed");
     expect(formatPrice(pricing.scanPriceRangeMinor)).toBe("Price to be confirmed");
   });
 

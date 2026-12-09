@@ -10,23 +10,16 @@ const AssessmentWizard = dynamic(() => import("./AssessmentWizard"), {
   loading: () => <p className={styles.loading} role="status">Loading the assessment…</p>,
 });
 
-export function AssessmentEntryClient({ footerDisclaimer, previewMode = false }: { footerDisclaimer: string; previewMode?: boolean }) {
+export function AssessmentEntryClient({ previewMode = false }: { previewMode?: boolean }) {
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <Link href="/" className={styles.wordmark} aria-label="Scanfiti home">Scanfiti</Link>
-        <Link href="/" className={styles.homeLink}>Back to Scanfiti</Link>
-      </header>
       <AssessmentDraftBanner visible={previewMode} />
-      <div className={styles.emergencyBar} role="note">
-        For urgent symptoms, call 999 / 112 or go to the nearest emergency department.
-      </div>
       <main className={styles.main} id="main-content">
+        <Link href="/" className={styles.homeLink}>← Back to home</Link>
         <Suspense fallback={<p className={styles.loading} role="status">Loading the assessment…</p>}>
           <AssessmentWizard />
         </Suspense>
       </main>
-      <footer className={styles.footer}><p>{footerDisclaimer}</p></footer>
     </div>
   );
 }

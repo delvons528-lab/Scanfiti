@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Phone } from "lucide-react";
 import { CONTACT_PHONE } from "@/lib/copy";
 
-export const metadata: Metadata = { title: "Contact" };
+export const metadata: Metadata = { title: "Contact", alternates: { canonical: "/contact" } };
 
 export default function ContactPage() {
   return (

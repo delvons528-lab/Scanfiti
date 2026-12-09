@@ -4,6 +4,8 @@ import {
   canContinueFromStep,
   createAssessmentInput,
   createInitialAssessmentDraft,
+  canContinueFromScreen,
+  getAssessmentScreens,
   getAssessmentSteps,
   normalizeAssessmentDraft,
   pregnancyQuestionApplies,
@@ -56,6 +58,25 @@ describe("assessment flow", () => {
     expect(steps).toContain("followup:spineLegWeakness");
     expect(steps).toContain("followup:spineBladderBowelChange");
     expect(steps).not.toContain("followup:headSeizure");
+  });
+
+  it("keeps urgent warning answers in the flow and includes only relevant screens", () => {
+    const draft = createInitialAssessmentDraft();
+    draft.warningSelection = "SIGNS";
+    draft.emergencyCheck.majorTrauma = "YES";
+    expect(canContinueFromScreen("warning", draft)).toBe(false);
+    draft.warningHistoryAnswer = "NO";
+    expect(canContinueFromScreen("warning", draft)).toBe(true);
+
+    draft.profile = { subject: "ME", ageYears: 28, sex: "FEMALE" };
+    draft.bodyRegion = { region: "BACK", subregion: "SPINE", side: "MIDLINE", view: "BACK" };
+    const screens = getAssessmentScreens(draft);
+    expect(screens).toContain("pregnancy");
+    expect(screens).toContain("breastfeeding");
+    expect(screens).toContain("followup:spineLegWeakness");
+    expect(screens).not.toContain("followup:headSeizure");
+    expect(screens).toContain("safety");
+    expect(screens.at(-1)).toBe("note");
   });
 
   it("restores only valid enums and preserves map view and follow-up answers", () => {

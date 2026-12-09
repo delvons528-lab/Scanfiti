@@ -1,160 +1,276 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-async function pressChoice(page: Page, label: string, role: "radio" | "checkbox" = "radio") {
-  const choice = page.getByRole(role, { name: label, exact: true });
-  await choice.focus();
-  await choice.press("Space");
-}
-
-async function pressContinue(page: Page, name = "Continue") {
-  const button = page.getByRole("button", { name, exact: true });
-  await button.focus();
-  await button.press("Enter");
-}
-
-async function clearEmergencyCheck(page: Page, keyboardOnly = false) {
-  const answers = page.locator('input[name^="emergency-"][value="NO"]');
-  for (let index = 0; index < await answers.count(); index += 1) {
-    if (keyboardOnly) {
-      const name = await answers.nth(index).getAttribute("name");
-      const yes = page.locator(`input[name="${name}"][value="YES"]`);
-      await yes.focus();
-      await yes.press("ArrowRight");
-      await expect(answers.nth(index)).toBeChecked();
-    } else {
-      await answers.nth(index).check();
-    }
+async function choose(page: Page, label: string, role: "radio" | "checkbox" = "radio", keyboardOnly = false) {
+  const option = page.getByRole(role, { name: label, exact: true });
+  if (keyboardOnly) {
+    await option.focus();
+    await option.press("Space");
+  } else if (role === "radio") {
+    await option.locator("xpath=..").click();
+  } else {
+    await option.check();
   }
-  await pressContinue(page);
 }
 
-async function giveConsent(page: Page) {
-  await pressChoice(page, "I agree and want to continue", "checkbox");
-  await pressContinue(page);
+async function chooseAndWaitForNextQuestion(page: Page, label: string, keyboardOnly = false) {
+  const heading = page.getByRole("heading", { level: 1 });
+  const currentTitle = await heading.textContent();
+  await choose(page, label, "radio", keyboardOnly);
+  await expect(heading).not.toHaveText(currentTitle ?? "");
 }
 
-async function selectProfile(page: Page, subject: "Me" | "My child", age: number, sex = "Female", pregnancyAnswer = "No", keyboardOnly = false) {
-  await pressChoice(page, subject);
-  await pressContinue(page);
+async function pressButton(page: Page, label: string, keyboardOnly = false) {
+  const button = page.getByRole("button", { name: label, exact: true });
+  if (keyboardOnly) {
+    await button.focus();
+    await button.press("Enter");
+  } else {
+    await button.click();
+  }
+}
+
+async function continueStep(page: Page, keyboardOnly = false, label = "Continue") {
+  await pressButton(page, label, keyboardOnly);
+}
+
+async function clearWarningCheck(page: Page, keyboardOnly = false) {
+  await pressButton(page, "None of these", keyboardOnly);
+  await choose(page, "No", "radio", keyboardOnly);
+  await continueStep(page, keyboardOnly);
+}
+
+async function giveConsent(page: Page, keyboardOnly = false) {
+  await choose(page, "I agree to continue and have my answers processed for this assessment.", "checkbox", keyboardOnly);
+  await continueStep(page, keyboardOnly);
+}
+
+async function selectProfile(
+  page: Page,
+  subject: "Me" | "My child" | "Someone else",
+  age: number,
+  sex = "Male",
+  pregnancyAnswer = "No",
+  keyboardOnly = false,
+) {
+  await choose(page, subject, "radio", keyboardOnly);
+  await expect(page.getByRole("heading", { name: "How old are they?", exact: true })).toBeVisible();
+
   const ageField = page.getByLabel("Age in years");
   await ageField.focus();
   if (keyboardOnly) await page.keyboard.type(String(age));
   else await ageField.fill(String(age));
-  await pressContinue(page);
+  await continueStep(page, keyboardOnly);
+
   if (age < 16) {
-    await pressChoice(page, "I am the parent or guardian and confirm I can provide this person’s answers.", "checkbox");
-    await pressContinue(page);
+    await choose(page, "I am the parent or guardian and confirm I can provide this person’s answers.", "checkbox", keyboardOnly);
+    await continueStep(page, keyboardOnly);
   }
-  await pressChoice(page, sex);
-  await pressContinue(page);
+
+  await chooseAndWaitForNextQuestion(page, sex, keyboardOnly);
   if (sex === "Female" && age >= 10 && age <= 55) {
-    await pressChoice(page, pregnancyAnswer);
-    await pressContinue(page);
+    await expect(page.getByRole("heading", { name: "Could they be pregnant?", exact: true })).toBeVisible();
+    await chooseAndWaitForNextQuestion(page, pregnancyAnswer, keyboardOnly);
+    await expect(page.getByRole("heading", { name: "Are they breastfeeding?", exact: true })).toBeVisible();
+    await chooseAndWaitForNextQuestion(page, "No", keyboardOnly);
   }
 }
 
-async function selectSymptomsAndFinish(page: Page, area: "Abdomen" | "Hip, leg, ankle or foot", subregion: string) {
-  const regionButton = page.getByRole("button", { name: area, exact: true });
-  await regionButton.focus();
-  await regionButton.press("Enter");
-  await pressContinue(page);
-  await pressChoice(page, subregion);
-  await pressContinue(page);
-  await pressChoice(page, "Gradual");
-  await pressContinue(page);
-  await pressChoice(page, "1–3 days");
-  await pressContinue(page);
-  await pressChoice(page, "5");
-  await pressContinue(page);
-  await pressChoice(page, "Aching", "checkbox");
-  await pressContinue(page);
-  await pressChoice(page, "Rest", "checkbox");
-  await pressContinue(page);
-  await pressChoice(page, "Movement", "checkbox");
-  await pressContinue(page);
-
-  const heading = page.getByRole("heading", { level: 1 });
-  while (await heading.textContent() === "A few questions about this area") {
-    const question = await page.locator("#assessment-step-title + p").textContent();
-    if (question?.includes("Can you put weight on the affected leg?")) await pressChoice(page, "Yes");
-    else await pressChoice(page, "No");
-    await pressContinue(page);
+async function chooseArea(page: Page, area: string, subregion: string, keyboardOnly = false) {
+  const areaButton = page.getByRole("button", { name: area, exact: true });
+  if (keyboardOnly) {
+    await areaButton.focus();
+    await areaButton.press("Enter");
+  } else {
+    await areaButton.click();
   }
 
-  await pressChoice(page, "No");
-  await pressContinue(page);
-  await pressContinue(page);
-  const safetyQuestions = 14;
-  for (let index = 0; index < safetyQuestions; index += 1) {
-    await pressChoice(page, "No");
-    await pressContinue(page);
+  if (subregion) {
+    const select = page.getByLabel("Choose a closer area");
+    if (keyboardOnly) {
+      await select.focus();
+      await select.press("Home");
+    } else {
+      await select.selectOption({ label: subregion });
+    }
   }
-  await pressChoice(page, "No");
-  await pressContinue(page);
-  await pressContinue(page, "Get assessment result");
-  await expect(page.getByRole("heading", { name: "Options to discuss with a clinician", exact: true })).toBeVisible({ timeout: 30_000 });
+  if (area === "Hip, leg, ankle or foot") await choose(page, "Left", "radio", keyboardOnly);
+  await continueStep(page, keyboardOnly);
+}
+
+async function finishRegionQuestions(page: Page, area: string, keyboardOnly = false) {
+  const followUps: Record<string, { question: string; answer: string }[]> = {
+    "Hip, leg, ankle or foot": [
+      { question: "Can you put weight on the affected leg?", answer: "Yes" },
+      { question: "Is there a visible change in shape or deformity?", answer: "No" },
+    ],
+    Head: [
+      { question: "Have you had a new change in vision?", answer: "No" },
+      { question: "Have you had a seizure now or recently?", answer: "No" },
+    ],
+    "Back or spine": [
+      { question: "Do you have new weakness in either leg?", answer: "No" },
+      { question: "Do you have numbness or tingling in either leg?", answer: "No" },
+      { question: "Have you lost control of your bladder or bowel, or had a new change in control?", answer: "No" },
+    ],
+    "Shoulder, arm, wrist or hand": [
+      { question: "Is there a visible change in shape or deformity?", answer: "No" },
+    ],
+  };
+
+  for (const followUp of followUps[area] ?? []) {
+    await expect(page.getByRole("heading", { name: followUp.question, exact: true })).toBeVisible();
+    await chooseAndWaitForNextQuestion(page, followUp.answer, keyboardOnly);
+  }
+  if (followUps[area]?.length) {
+    await expect(page.getByRole("heading", { name: "Do any of these apply?", exact: true })).toBeVisible();
+  }
+}
+
+async function finishSafetyAndImaging(page: Page, keyboardOnly = false, previousImaging = "No", previousType?: string, safetySelection?: string) {
+  await pressButton(page, safetySelection ?? "None of these", keyboardOnly);
+  await continueStep(page, keyboardOnly);
+  await choose(page, previousImaging, "radio", keyboardOnly);
+  if (previousImaging === "Yes" && previousType) await choose(page, previousType, "radio", keyboardOnly);
+  await expect(page.getByRole("heading", { name: "Anything else you want the clinician to know?", exact: true })).toBeVisible();
+}
+
+async function completeAssessment(
+  page: Page,
+  options: {
+    subject?: "Me" | "My child" | "Someone else";
+    age?: number;
+    sex?: string;
+    pregnancy?: string;
+    area?: string;
+    subregion?: string;
+    onset?: string;
+    safetySelection?: string;
+    keyboardOnly?: boolean;
+    urgentAtStart?: boolean;
+  } = {},
+) {
+  const keyboardOnly = options.keyboardOnly ?? false;
+  if (options.urgentAtStart) {
+    await pressButton(page, "Major injury", keyboardOnly);
+    await choose(page, "No", "radio", keyboardOnly);
+    await continueStep(page, keyboardOnly);
+    await expect(page.getByRole("status")).toContainText("Some of your answers need urgent attention.");
+  } else {
+    await clearWarningCheck(page, keyboardOnly);
+  }
+
+  await giveConsent(page, keyboardOnly);
+  await selectProfile(page, options.subject ?? "Me", options.age ?? 28, options.sex ?? "Male", options.pregnancy ?? "No", keyboardOnly);
+  const area = options.area ?? "Abdomen";
+  await chooseArea(page, area, options.subregion ?? "General abdomen", keyboardOnly);
+
+  await choose(page, options.onset ?? "Gradual", "radio", keyboardOnly);
+  await choose(page, "Under 3 days", "radio", keyboardOnly);
+  const severity = page.getByRole("radio", { name: "5", exact: true });
+  if (keyboardOnly) {
+    await page.getByRole("radio", { name: "4", exact: true }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(severity).toBeChecked();
+  } else {
+    await severity.locator("xpath=..").click();
+  }
+
+  await finishRegionQuestions(page, area, keyboardOnly);
+  await finishSafetyAndImaging(page, keyboardOnly, "No", undefined, options.safetySelection);
+  await continueStep(page, keyboardOnly, "Get guidance");
 }
 
 test.describe("patient assessment", () => {
-  test("the landing navigation links to the assessment on desktop and mobile", async ({ page }) => {
+  test("the landing navigation opens the framed assessment on desktop and mobile", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/");
+    await page.waitForLoadState("networkidle");
     const desktopLink = page.getByRole("link", { name: "Start assessment", exact: true });
     await expect(desktopLink).toBeVisible();
     await expect(desktopLink).toHaveAttribute("href", "/assess");
     await desktopLink.click();
-    await expect(page.getByRole("heading", { name: "First, an emergency check" })).toBeVisible();
+    await page.waitForURL("**/assess", { timeout: 30_000 });
+    await expect(page.getByRole("heading", { name: "Is any of this happening right now?", exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("link", { name: "← Back to home" })).toBeVisible();
+    await expect(page.getByRole("contentinfo")).toContainText("Scanfiti provides general educational guidance on imaging options");
 
     await page.goto("/");
     await page.setViewportSize({ width: 375, height: 812 });
+    await page.waitForLoadState("networkidle");
     await page.getByRole("button", { name: "Open navigation menu" }).click();
     const mobileLink = page.getByRole("link", { name: "Start assessment", exact: true });
     await expect(mobileLink).toBeVisible();
     await mobileLink.click();
-    await expect(page.getByRole("heading", { name: "First, an emergency check" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Is any of this happening right now?", exact: true })).toBeVisible({ timeout: 30_000 });
   });
 
-  test("stops immediately for an emergency answer", async ({ page }) => {
+  test("completes the shorter flow and shows the normal clinician guidance result", async ({ page }) => {
     await page.goto("/assess");
-    await page.locator('input[name="emergency-worstHeadacheOrLossOfConsciousness"][value="YES"]').click();
-    await expect(page.getByText("Call 999 / 112 or go to the nearest emergency department now.", { exact: true })).toBeVisible();
-    await expect(page.getByText("No scan is suggested here.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Continue" })).toHaveCount(0);
+    await completeAssessment(page);
+    await expect(page.getByRole("heading", { name: "Abdominal ultrasound", exact: true }).first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { name: "Other options", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Book a consultation", exact: true })).toBeVisible();
+    await expect(page.getByText("Find a partner center", { exact: false })).toContainText("Available soon");
+    await expect(page.getByRole("button", { name: "Download summary", exact: true })).toBeVisible();
   });
 
-  test("shows pregnancy review and holds CT for right lower abdominal symptoms", async ({ page }) => {
+  test("keeps the route and urgent banner after a current warning sign, then shows an emergency result", async ({ page }) => {
     await page.goto("/assess");
-    await clearEmergencyCheck(page);
-    await giveConsent(page);
-    await selectProfile(page, "Me", 28, "Female", "Yes");
-    await selectSymptomsAndFinish(page, "Abdomen", "Lower right abdomen");
+    const route = page.url();
+    await completeAssessment(page, { urgentAtStart: true });
+    await expect(page).toHaveURL(route);
+    await expect(page.getByRole("heading", { name: "Please get emergency help now.", exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("No scan options are shown for these answers.", { exact: false }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Call 999", exact: true })).toHaveAttribute("href", "tel:999");
+    await expect(page.getByRole("heading", { name: "Imaging the emergency team may use for these symptoms", exact: true })).toBeVisible();
+    await expect(page.getByText("For information only", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Book a consultation" })).toHaveCount(0);
+    const callPrecedesInfo = await page.locator('a[href="tel:999"]').evaluate((call) => {
+      const infoHeading = [...document.querySelectorAll("h2")].find((heading) => heading.textContent?.includes("Imaging the emergency team may use for these symptoms"));
+      const info = infoHeading?.closest("section");
+      return Boolean(info && (call.compareDocumentPosition(info) & Node.DOCUMENT_POSITION_FOLLOWING));
+    });
+    expect(callPrecedesInfo).toBe(true);
+  });
 
-    await expect(page.getByText("CLINICIAN REVIEW", { exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Ultrasound", exact: true })).toBeVisible();
-    await expect(page.getByText(/CT is held from these options while pregnancy status needs clinician review/)).toBeVisible();
+  test("shows pregnancy review for lower-right abdominal symptoms", async ({ page }) => {
+    await page.goto("/assess");
+    await completeAssessment(page, { sex: "Female", pregnancy: "Yes", area: "Abdomen", subregion: "Lower right abdomen" });
+    await expect(page.locator('[data-status="CLINICIAN_REVIEW"]').first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { name: "Abdominal ultrasound (lower right area)", exact: true }).first()).toBeVisible();
+    const whyNot = page.locator("details").filter({ hasText: "Why not these?" });
+    await whyNot.locator("summary").click();
+    await expect(whyNot).toContainText("CT is held from these options while pregnancy status needs clinician review.");
   });
 
   test("keeps a child on the pediatric review path and lists limb options", async ({ page }) => {
     await page.goto("/assess");
-    await clearEmergencyCheck(page);
-    await giveConsent(page);
-    await selectProfile(page, "My child", 8);
-    await selectSymptomsAndFinish(page, "Hip, leg, ankle or foot", "Knee");
-
-    await expect(page.getByText("CLINICIAN REVIEW", { exact: true })).toBeVisible();
+    await completeAssessment(page, { subject: "My child", age: 8, area: "Hip, leg, ankle or foot", subregion: "Knee" });
+    await expect(page.locator('[data-status="CLINICIAN_REVIEW"]').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("Pediatric clinician review")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "X-ray", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Ultrasound", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "X-ray of the left knee (usually 2 views)", exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Ultrasound of the left knee", { exact: true })).toBeVisible();
   });
 
-  test("completes the flow with keyboard input and keyboard submission", async ({ page }) => {
+  test("shows the selected examination label for a knee injury", async ({ page }) => {
     await page.goto("/assess");
-    await clearEmergencyCheck(page, true);
-    await giveConsent(page);
-    await selectProfile(page, "Me", 28, "Female", "No", true);
-    await selectSymptomsAndFinish(page, "Abdomen", "Lower middle abdomen");
-    await expect(page.getByRole("heading", { name: "Options to discuss with a clinician" })).toBeVisible();
+    await completeAssessment(page, { area: "Hip, leg, ankle or foot", subregion: "Knee", onset: "After an injury" });
+    await expect(page.getByRole("heading", { name: "X-ray of the left knee (usually 2 views)", exact: true }).first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("Uses ionizing radiation", { exact: true })).toBeVisible();
+  });
+
+  test("shows a named examination for sciatica with a pacemaker", async ({ page }) => {
+    await page.goto("/assess");
+    await completeAssessment(page, { area: "Back or spine", subregion: "Along the spine", safetySelection: "Pacemaker or heart device" });
+    await expect(page.getByRole("heading", { name: "X-ray of the spine", exact: true }).first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("MRI is held from the options until the MRI team checks the reported device or metal details.", { exact: true })).toBeVisible();
+  });
+
+  test("completes the flow using only the keyboard", async ({ page }) => {
+    await page.goto("/assess");
+    await completeAssessment(page, { keyboardOnly: true, area: "Head", subregion: "", sex: "Male" });
+    await expect(page.getByRole("heading", { name: "CT scan of the head", exact: true }).first()).toBeVisible({ timeout: 30_000 });
   });
 
   for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 900 }]) {

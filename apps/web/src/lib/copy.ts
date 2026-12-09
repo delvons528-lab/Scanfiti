@@ -31,7 +31,11 @@ export const siteCopy = {
   },
   problem: {
     eyebrow: "Getting started can be confusing",
-    title: "A scan is one step. Knowing what to ask is another.",
+    titles: [
+      "A scan is one step. Knowing what to ask is another.",
+      "Clearer questions help you prepare for your next step.",
+      "Good information can make imaging easier to navigate.",
+    ],
     intro: "Finding your way through imaging can raise practical questions before you even speak with a provider.",
     cards: [
       { title: "Which scan?", body: "X-ray, Ultrasound, CT or MRI? The names are familiar, but knowing what to ask about can be hard." },
@@ -52,7 +56,7 @@ export const siteCopy = {
   scans: {
     eyebrow: "A quick introduction",
     title: "Four common imaging options.",
-    intro: "This is general information only. The right choice depends on your individual situation and a clinician’s assessment.",
+    intro: "Explore what each imaging option generally shows, whether it uses ionizing radiation, and what preparation can involve.",
     clinicianLine: "Your clinician decides which scan is right for you.",
     items: [
       { name: "X-ray", mark: "01", radiation: "Uses ionizing radiation", radiationTone: "yes", goodFor: "Often used to look at bones and some chest conditions.", prep: "Usually little preparation. Remove jewellery or metal around the area if asked." },
@@ -66,17 +70,41 @@ export const siteCopy = {
     title: "Questions that can change the next step.",
     intro: "Scanfiti is designed to ask about safety considerations such as pregnancy, metal implants or pacemakers, kidney problems and contrast allergies.",
     close: "When in doubt, we send you to a doctor, not a scan.",
-    note: "This landing page does not assess symptoms or recommend a scan. A qualified clinician must confirm what is appropriate and safe for you.",
   },
   features: {
     eyebrow: "Built around clear guidance",
     title: "A more understandable imaging journey.",
     items: [
-      { title: "Interactive body map", body: "A guided way to describe where you feel symptoms.", status: "Planned" },
-      { title: "Plain-language report explainer", body: "Understand common report terms with a clinician’s guidance.", status: "Coming soon" },
-      { title: "Second-opinion image review", body: "A way to request an additional professional review.", status: "Coming soon" },
-      { title: "Price comparison", body: "Compare participating diagnostic centers when available.", status: "Coming soon" },
-      { title: "Prep reminders", body: "Receive appointment reminders by SMS or WhatsApp, where available.", status: "Coming soon" },
+      {
+        title: "Interactive body map",
+        body: "A guided way to describe where you feel symptoms.",
+        details: "Choose a body area and add a short description to help organize a conversation with a clinician.",
+        status: "Coming soon",
+      },
+      {
+        title: "Plain-language report explainer",
+        body: "Understand common report terms with a clinician’s guidance.",
+        details: "See plain-language explanations of terms in an imaging report, along with questions you may want to ask your clinician.",
+        status: "Coming soon",
+      },
+      {
+        title: "Second-opinion image review",
+        body: "A way to request an additional professional review.",
+        details: "The planned service is for requesting another professional review of imaging information. Eligible studies, reviewer details, process, and any fee will be confirmed before launch.",
+        status: "Coming soon",
+      },
+      {
+        title: "Price comparison",
+        body: "Compare participating diagnostic centers when available.",
+        details: "The comparison is planned to show prices shared by participating centers. Confirm the final price and what is included with the center before booking.",
+        status: "Coming soon",
+      },
+      {
+        title: "Prep reminders",
+        body: "Receive appointment reminders by SMS or WhatsApp, where available.",
+        details: "Reminders may help you remember preparation steps from your imaging center, such as fasting or arriving with a full bladder when instructed.",
+        status: "Coming soon",
+      },
     ],
   },
   partners: {
@@ -120,14 +148,13 @@ export const siteCopy = {
       { question: "Do I still need to speak with a doctor?", answer: "Yes. Always speak with a qualified doctor before scheduling or declining a scan. Seek emergency care for urgent symptoms." },
       { question: "Is my health data safe?", answer: "The waitlist form collects contact details only, not symptoms or medical history. Privacy and security details for the full service will be published before launch." },
       { question: "Do you replace my radiologist?", answer: "No. A licensed radiographer or doctor confirms which scan, if any, is appropriate and safe for you." },
-      { question: "What does it cost?", answer: "Triage guidance is free. Consultation prices are being confirmed, and scan prices are paid to the center and shown before you book." },
+      { question: "What does it cost?", answer: "Triage guidance is free. A 30-minute consultation costs KES 500. Scan prices are paid to the center and shown before you book." },
       { question: "Which scans can you guide me toward?", answer: "The service is being designed around X-ray, Ultrasound, CT and MRI. A clinician must confirm the right next step for your situation." },
-      { question: "Is it available outside Nairobi?", answer: "Availability is still being confirmed. We are starting with Nairobi and will share updates as plans develop." },
+      { question: "Is it available outside Nairobi?", answer: "Yes. Scanfiti is available in Nairobi and all other counties across Kenya." },
     ],
   },
   footer: {
     tagline: "Clearer questions. Better-informed conversations.",
-    legalPlaceholder: "{{PLACEHOLDER: Data-protection statement pending counsel review}}",
     links: { privacy: "Privacy Policy", terms: "Terms", contact: "Contact" },
   },
 } as const;

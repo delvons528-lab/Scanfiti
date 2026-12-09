@@ -1,5 +1,6 @@
 import { ArrowUpRight, ScanLine, ShieldCheck, ClipboardList, CalendarCheck } from "lucide-react";
 import { siteCopy } from "@/lib/copy";
+import { Reveal, RevealGroup } from "@/components/marketing/Reveal";
 
 const icons = [ScanLine, ShieldCheck, ClipboardList, CalendarCheck];
 
@@ -7,11 +8,11 @@ export function StepsSection() {
   return (
     <section className="section section-ink steps-section" id="how-it-works" aria-labelledby="steps-title">
       <div className="page-container">
-        <div className="section-heading dark-heading">
+        <Reveal className="section-heading dark-heading">
           <p className="eyebrow"><span className="eyebrow-line" />{siteCopy.steps.eyebrow}</p>
           <div className="steps-title-row"><h2 id="steps-title">From symptoms to a <em>better-informed</em> conversation.</h2><p className="section-side-note">A little more clarity<br />before the next step.</p></div>
-        </div>
-        <div className="steps-grid">
+        </Reveal>
+        <RevealGroup className="steps-grid" itemClassName="steps-reveal">
           {siteCopy.steps.items.map((step, index) => {
             const Icon = icons[index];
             return (
@@ -23,7 +24,7 @@ export function StepsSection() {
               </article>
             );
           })}
-        </div>
+        </RevealGroup>
       </div>
     </section>
   );
