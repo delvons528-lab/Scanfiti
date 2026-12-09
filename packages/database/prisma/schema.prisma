@@ -486,6 +486,7 @@ model TriageRuleSet {
 
 model AssessmentRecord {
   id              String   @id @default(uuid()) @db.Uuid
+  ownerAuthId     String?  @db.VarChar(128)
   guestTokenHash  String   @unique @db.Char(64)
   ruleVersionId   String   @db.VarChar(32)
   ciphertext      Bytes
@@ -496,5 +497,6 @@ model AssessmentRecord {
   createdAt       DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([createdAt])
+  @@index([ownerAuthId])
   @@map("assessment_records")
 }

@@ -3,10 +3,18 @@ import { NextRequest } from "next/server";
 import { ASSESSMENT_CONSENT_VERSION, type AssessmentInput } from "@scanfiti/shared";
 import { issueAssessmentConsentToken } from "@/lib/assessment/consent-token";
 import { POST as postAssessment } from "@/app/api/assessments/route";
+import { GET as getSavedAssessment } from "@/app/api/assessments/[id]/route";
 import { POST as postEmergency } from "@/app/api/assessments/emergency/route";
 import { POST as postConsent } from "@/app/api/assessments/consent/route";
+import { getVerifiedUser } from "@/lib/supabase/server";
+import type { User } from "@supabase/supabase-js";
 
-afterEach(() => vi.unstubAllEnvs());
+vi.mock("@/lib/supabase/server", () => ({ getVerifiedUser: vi.fn(async () => null) }));
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.mocked(getVerifiedUser).mockReset().mockResolvedValue(null);
+});
 
 describe("assessment API safety gates", () => {
   it("returns unavailable while the assessment flag is off", async () => {
@@ -51,6 +59,14 @@ describe("assessment API safety gates", () => {
 
   it("computes a pregnancy example on the server and persists the result", async () => {
     vi.stubEnv("ASSESSMENT_PUBLIC", "true");
+    const owner: User = {
+      id: "11111111-1111-4111-a111-111111111111",
+      app_metadata: {},
+      user_metadata: {},
+      aud: "authenticated",
+      created_at: "2026-12-09T00:00:00.000Z",
+    };
+    vi.mocked(getVerifiedUser).mockResolvedValue(owner);
     const assessment: AssessmentInput = {
       emergencyCheck: {
         worstHeadacheOrLossOfConsciousness: "NO", chestPainWithBreathlessnessOrSweating: "NO", coughingBlood: "NO",
@@ -84,10 +100,33 @@ describe("assessment API safety gates", () => {
     const response = await postAssessment(request);
     expect(response.status).toBe(201);
     const payload = await response.json() as {
+      assessmentId: string;
+      guestAssessmentId: string;
       result: { status: string; options: Array<{ modality: string }>; whyNot: Array<{ modality: string; level: string }> };
     };
+    expect(payload.assessmentId).not.toBe(payload.guestAssessmentId);
     expect(payload.result.status).toBe("CLINICIAN_REVIEW");
     expect(payload.result.options.map((option) => option.modality)).toEqual(["ULTRASOUND"]);
     expect(payload.result.whyNot.some((item) => item.modality === "CT" && item.level === "BLOCK")).toBe(true);
+
+    const ownerResponse = await getSavedAssessment(new NextRequest(`http://localhost/api/assessments/${payload.assessmentId}`), {
+      params: Promise.resolve({ id: payload.assessmentId }),
+    });
+    expect(ownerResponse.status).toBe(200);
+    expect(await ownerResponse.json()).toMatchObject({ result: { status: "CLINICIAN_REVIEW" } });
+
+    const differentOwner: User = { ...owner, id: "22222222-2222-4222-a222-222222222222" };
+    vi.mocked(getVerifiedUser).mockResolvedValue(differentOwner);
+    const unauthorizedResponse = await getSavedAssessment(new NextRequest(`http://localhost/api/assessments/${payload.assessmentId}`), {
+      params: Promise.resolve({ id: payload.assessmentId }),
+    });
+    expect(unauthorizedResponse.status).toBe(404);
+    expect(await unauthorizedResponse.json()).toEqual({ message: "Saved result not found." });
+
+    const guestResponse = await getSavedAssessment(new NextRequest(`http://localhost/api/assessments/${payload.guestAssessmentId}`), {
+      params: Promise.resolve({ id: payload.guestAssessmentId }),
+    });
+    expect(guestResponse.status).toBe(200);
+    expect(await guestResponse.json()).toMatchObject({ result: { status: "CLINICIAN_REVIEW" } });
   });
 });

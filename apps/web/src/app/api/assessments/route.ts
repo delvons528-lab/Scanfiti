@@ -7,6 +7,7 @@ import { readLimitedJson, RequestBodyTooLargeError, isSameOrigin } from "@/lib/a
 import { persistCompletedAssessment } from "@/lib/assessment/service";
 import { getClientRateLimitKey, InMemoryRateLimiter } from "@/lib/rate-limit";
 import { logger } from "@/lib/logger";
+import { getVerifiedUser } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -65,8 +66,14 @@ export async function POST(request: NextRequest) {
 
   const result = assess(toAssessmentEngineInput(parsed.data));
   try {
-    const { guestAssessmentId } = await persistCompletedAssessment(parsed.data, result, consentAt);
-    return noStoreJson({ guestAssessmentId, result }, { status: 201 });
+    let ownerAuthId: string | null = null;
+    try {
+      ownerAuthId = (await getVerifiedUser())?.id ?? null;
+    } catch {
+      // Preserve guest access when the optional auth provider cannot be reached.
+    }
+    const { assessmentId, guestAssessmentId } = await persistCompletedAssessment(parsed.data, result, consentAt, ownerAuthId);
+    return noStoreJson({ ...(ownerAuthId ? { assessmentId } : {}), guestAssessmentId, result }, { status: 201 });
   } catch {
     logger.error({ event: "assessment_persistence_failed" }, "Assessment could not be persisted.");
     return noStoreJson({ message: "We could not save this assessment. Please try again." }, { status: 503 });
