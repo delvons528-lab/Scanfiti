@@ -26,3 +26,8 @@
 ## Waitlist consent
 
 The API stores the consent copy version and server timestamp. The form collects contact details only and does not request symptoms or medical history.
+
+## Patient accounts
+
+- **Authentication:** Supabase Auth uses `@supabase/ssr` cookie sessions with Next.js Proxy token refresh. New sign-ups receive the `PATIENT` role by default; staff roles must come from Supabase's server-managed `app_metadata`, never user-editable metadata.
+- **Account access:** guests can still complete assessments. Account sessions are used to associate saved results with the verified Supabase user ID; the database stores that ID only as an owner key, not as a copy of account credentials.

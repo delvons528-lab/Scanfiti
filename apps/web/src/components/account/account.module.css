@@ -1,0 +1,146 @@
+.accountPage {
+  width: min(100% - 32px, 1080px);
+  min-height: 58vh;
+  margin: 0 auto;
+  padding: clamp(48px, 9vw, 94px) 0;
+}
+
+.accountIntro {
+  max-width: 680px;
+  margin: 0 auto 30px;
+  text-align: center;
+}
+
+.accountIntro h1 {
+  margin: 14px 0 12px;
+  color: #0f2a2e;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(36px, 6vw, 58px);
+  font-weight: 600;
+  letter-spacing: -.04em;
+  line-height: 1.05;
+}
+
+.accountIntro > p:last-child {
+  color: #425a5e;
+  font-size: 16px;
+  line-height: 1.65;
+}
+
+.panel,
+.signedIn {
+  width: min(100%, 480px);
+  margin-inline: auto;
+  padding: clamp(22px, 5vw, 36px);
+  border: 1px solid #d5d6ce;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 18px 48px rgba(15, 42, 46, .08);
+}
+
+.notice {
+  width: min(100%, 480px);
+  margin: 0 auto;
+  padding: 18px;
+  border-radius: 12px;
+  color: #0f2a2e;
+  background: #f1ece3;
+}
+
+.modeSwitch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 5px;
+  border-radius: 999px;
+  background: #f1ece3;
+}
+
+.modeSwitch button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  color: #0f2a2e;
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.modeSwitch button[aria-pressed="true"] {
+  color: #fff;
+  background: #0f2a2e;
+}
+
+.roleNote,
+.signedIn > p:not(.eyebrow) {
+  color: #425a5e;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.form {
+  display: grid;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.form label {
+  margin-top: 7px;
+  color: #0f2a2e;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.form input {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid #737b77;
+  border-radius: 10px;
+  color: #0f2a2e;
+  background: #fff;
+  font: inherit;
+}
+
+.submitButton {
+  min-height: 48px;
+  margin-top: 12px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  background: #0f2a2e;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.submitButton:disabled {
+  cursor: wait;
+  opacity: .7;
+}
+
+.message {
+  min-height: 24px;
+  margin: 4px 0 0;
+  color: #0f2a2e;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.eyebrow {
+  margin: 0;
+  color: #425a5e;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.signedIn h2 {
+  margin: 10px 0 0;
+  color: #0f2a2e;
+  font-size: 28px;
+  text-transform: capitalize;
+}

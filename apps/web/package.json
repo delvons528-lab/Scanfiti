@@ -16,6 +16,8 @@
     "@scanfiti/database": "workspace:*",
     "@scanfiti/shared": "workspace:*",
     "@scanfiti/triage-engine": "workspace:*",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
     "dotenv": "^18.0.10",
     "lucide-react": "^0.468.0",
     "next": "^16.5.0",

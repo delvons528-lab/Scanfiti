@@ -10,6 +10,7 @@ const links = [
   { href: "#how-it-works", label: siteCopy.navigation.how },
   { href: "#scans", label: siteCopy.navigation.scans },
   { href: "/assess", label: siteCopy.navigation.assessment },
+  { href: "/account", label: "Sign in" },
   { href: "#clinicians", label: siteCopy.navigation.clinicians },
   { href: "#faq", label: siteCopy.navigation.faq },
 ];
