@@ -31,3 +31,10 @@ The API stores the consent copy version and server timestamp. The form collects 
 
 - **Authentication:** Supabase Auth uses `@supabase/ssr` cookie sessions with Next.js Proxy token refresh. New sign-ups receive the `PATIENT` role by default; staff roles must come from Supabase's server-managed `app_metadata`, never user-editable metadata.
 - **Account access:** guests can still complete assessments. Account sessions are used to associate saved results with the verified Supabase user ID; the database stores that ID only as an owner key, not as a copy of account credentials.
+
+## Phase 3 staff workflow
+
+- **Case linkage:** each persisted assessment is linked to a case with queue urgency, modality and safety-flag summaries. Encrypted answers and triage trace remain in the assessment record.
+- **DICOM intake:** upload links are presigned to private quarantine storage, pinned by object ETag at completion, and processed by a separate BullMQ worker. `CLEAN` means ClamAV passed both source and de-identified output, DICOM metadata passed rewrite checks, and the status plus audit row committed together. Files without `BurnedInAnnotation=NO` are rejected because pixel text cleaning is not available.
+- **Rules governance:** maker-checker records drafts and approvals against the compiled triage rule catalog. The database approval does not dynamically change rule execution; reviewed code deployment is still required.
+- **Recommendation signature:** the server signs canonical recommendation data with HMAC-SHA256 and includes the digest and reference in the patient PDF. This is an application integrity signature, not a certificate-backed PDF signature.
